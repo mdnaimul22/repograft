@@ -594,12 +594,6 @@
                                     <span>Folder exists (No <code>.git</code> repository detected)</span>
                                 </div>
                             </template>
-                            <template x-if="pathValidation.result.valid && !pathValidation.result.exists">
-                                <div style="display:flex; align-items:center; gap:6px; color: var(--accent-light); background: rgba(78,205,196,.08); border: 1px solid rgba(78,205,196,.25); padding: 4px 8px; border-radius: 4px;">
-                                    <span>ℹ️</span>
-                                    <span>New folder will be created at: <code x-text="pathValidation.result.resolved_path"></code></span>
-                                </div>
-                            </template>
                             <template x-if="!pathValidation.result.valid">
                                 <div style="display:flex; align-items:center; gap:6px; color: var(--danger); background: rgba(255,85,85,.08); border: 1px solid rgba(255,85,85,.25); padding: 4px 8px; border-radius: 4px;">
                                     <span>⛔</span>

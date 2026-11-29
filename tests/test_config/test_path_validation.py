@@ -61,19 +61,13 @@ class TestValidateProjectPath:
         assert result["is_dir"] is True
         assert result["error"] is None
 
-    def test_valid_nonexistent_dir_accepted_without_create(self, tmp_path: Path):
-        new_dir = str(tmp_path / "new_project")
-        result = validate_project_path(new_dir)
-        assert result["valid"] is True
+    def test_nonexistent_dir_is_rejected_and_not_created(self, tmp_path: Path):
+        new_dir = tmp_path / "missing_project"
+        result = validate_project_path(str(new_dir))
+        assert result["valid"] is False
         assert result["exists"] is False
-        assert result["error"] is None
-
-    def test_allow_create_makes_missing_dir(self, tmp_path: Path):
-        new_dir = tmp_path / "created_on_validate"
-        result = validate_project_path(str(new_dir), allow_create=True)
-        assert result["valid"] is True
-        assert result["exists"] is True
-        assert new_dir.is_dir()
+        assert "exist" in result["error"].lower()
+        assert not new_dir.exists()
 
     def test_tilde_expansion_works(self, tmp_path: Path):
         """~ must resolve to home — not be treated as a relative path."""

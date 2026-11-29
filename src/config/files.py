@@ -129,11 +129,11 @@ def get_home_dir() -> str:
     return str(Path.home().resolve())
 
 
-def validate_project_path(raw_path: str, allow_create: bool = False) -> dict:
+def validate_project_path(raw_path: str) -> dict:
     """
     Validate and inspect a proposed project path.
-    Enforces absolute paths outside PROJECT_ROOT, checks existence and git status.
-    If allow_create is True and directory does not exist, creates it safely.
+    Enforces absolute paths outside PROJECT_ROOT that already exist as directories on disk.
+    GitManager manages existing directories and never creates new project folders.
     """
     if not raw_path or not raw_path.strip():
         return {
@@ -198,29 +198,15 @@ def validate_project_path(raw_path: str, allow_create: bool = False) -> dict:
         }
 
     if not p.exists():
-        if allow_create:
-            try:
-                p.mkdir(parents=True, exist_ok=True)
-            except Exception as e:
-                return {
-                    "valid": False,
-                    "resolved_path": str(p),
-                    "exists": False,
-                    "is_dir": False,
-                    "is_git": False,
-                    "git_branch": "",
-                    "error": f"Failed to create directory: {e}",
-                }
-        else:
-            return {
-                "valid": True,
-                "resolved_path": str(p),
-                "exists": False,
-                "is_dir": False,
-                "is_git": False,
-                "git_branch": "",
-                "error": None,
-            }
+        return {
+            "valid": False,
+            "resolved_path": str(p),
+            "exists": False,
+            "is_dir": False,
+            "is_git": False,
+            "git_branch": "",
+            "error": f"Directory does not exist on this machine: {p}",
+        }
 
     if not p.is_dir():
         return {

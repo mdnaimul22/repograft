@@ -104,13 +104,14 @@ class TestFsValidateEndpoint:
         data = resp.json()
         assert data["valid"] is False
 
-    def test_validate_nonexistent_valid_path(self, auth_client, tmp_path):
-        new_dir = str(tmp_path / "new_project")
-        resp = auth_client.post("/api/system/fs/validate", json={"path": new_dir})
+    def test_validate_nonexistent_path_rejected(self, auth_client, tmp_path):
+        new_dir = tmp_path / "new_project"
+        resp = auth_client.post("/api/system/fs/validate", json={"path": str(new_dir)})
         assert resp.status_code == 200
         data = resp.json()
-        assert data["valid"] is True
+        assert data["valid"] is False
         assert data["exists"] is False
+        assert not new_dir.exists()
 
     def test_validate_git_repo_detected(self, auth_client, tmp_path):
         subprocess.run(["git", "init", "-b", "main", str(tmp_path)], check=True, capture_output=True)
@@ -151,14 +152,32 @@ class TestCreateProjectPathEnforcement:
         })
         assert resp.status_code == 400
 
-    def test_create_with_valid_path_returns_201(self, auth_client, tmp_path):
-        new_proj = tmp_path / "valid_project"
+    def test_create_with_nonexistent_path_returns_400_and_does_not_create(self, auth_client, tmp_path):
+        missing_proj = tmp_path / "does_not_exist"
+        resp = auth_client.post("/api/projects", json={
+            "name": "missing-project",
+            "path": str(missing_proj),
+        })
+        assert resp.status_code == 400
+        assert not missing_proj.exists()
+
+    def test_create_with_valid_existing_path_returns_201(self, auth_client, tmp_path):
+        existing_proj = tmp_path / "valid_project"
+        existing_proj.mkdir()
         resp = auth_client.post("/api/projects", json={
             "name": "valid-project",
-            "path": str(new_proj),
+            "path": str(existing_proj),
         })
         assert resp.status_code == 201
         data = resp.json()
         assert data["name"] == "valid-project"
-        # Stored path must be the resolved absolute path
-        assert data["path"] == str(new_proj.resolve())
+        assert data["path"] == str(existing_proj.resolve())
+
+    def test_multiple_projects_can_share_same_existing_path(self, auth_client, tmp_path):
+        shared_dir = tmp_path / "shared_repo"
+        shared_dir.mkdir()
+        r1 = auth_client.post("/api/projects", json={"name": "alias-one", "path": str(shared_dir)})
+        r2 = auth_client.post("/api/projects", json={"name": "alias-two", "path": str(shared_dir)})
+        assert r1.status_code == 201
+        assert r2.status_code == 201
+        assert r1.json()["path"] == r2.json()["path"]

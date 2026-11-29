@@ -120,7 +120,7 @@ class ProjectRegistry:
 
     def create(self, data: ProjectCreate) -> ProjectMeta:
         # Validate and enforce clean absolute path outside GitManager
-        val = validate_project_path(data.path, allow_create=True)
+        val = validate_project_path(data.path)
         if not val["valid"]:
             raise ValueError(val["error"] or f"Invalid project path: '{data.path}'")
 

@@ -1,131 +1,217 @@
+<div align="center">
+
 # RepoGraft
 
-**Submodule-free multi-repo path sync & AI agent skills orchestrator.**
+**Submodule-free multi-repo path sync and AI agent skills orchestrator.**
 
-Pull specific folders or files from multiple upstream Git repositories into your local projects on a schedule or via webhook — with blobless sparse checkouts, per-rule `Prune` / `Safe` mirroring, orphan cleanup, and automatic commit/push.
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Tests](https://img.shields.io/badge/tests-213%20passed-2ea44f?style=flat-square)](#testing)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+
+[Why RepoGraft](#why-repograft) · [How It Works](#how-it-works) · [Quick Start](#quick-start) · [Configuration](#configuration) · [Architecture](#architecture) · [API](#api-reference)
+
+<br>
 
 ![RepoGraft Dashboard](docs/img/gitmgr.png)
+
+</div>
 
 ---
 
 ## Why RepoGraft
 
-Git submodules break workflows when all you want is a few directories from five different repositories. Copy-pasting works once and goes stale by next week.
+Teams building AI agents, shared boilerplates, or multi-repo tooling often need **specific subdirectories** from multiple upstream repositories—not whole-repo forks and not brittle `git submodule` pointers.
 
-RepoGraft treats **paths** as first-class sync rules:
+| Approach | Partial Folder Sync | Auto-Updates | Safe for Local Files | Zero Submodule Friction |
+|---|---|---|---|---|
+| `git submodule` | No (whole repo) | Manual `submodule update` | — | No |
+| Manual copy-paste | Yes | None | Manual | Yes |
+| **RepoGraft** | **Yes (sparse + subpath)** | **Scheduled / Webhook** | **Yes (`Safe` / `Prune`)** | **Yes** |
 
-- **Blobless + Sparse Upstream Sync:** Clones and updates upstreams using `--filter=blob:none` and `git sparse-checkout` so large repositories only check out the subpaths your forward rules actually reference.
+RepoGraft runs locally as a lightweight FastAPI service + web dashboard. You define upstream sources and `from → to` path rules once; background workers pull updates, forward only changed files, clean up orphaned targets, and commit/push on schedule.
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    U["Upstream Repos\n(GitHub / Local)"] -->|1. Blobless + Sparse Pull| C[".data/ Cache\nor Nearest .git Root"]
+    C -->|2. Orphan Check| O["memory.json Diff\n(git rm stale targets)"]
+    O -->|3. Path Forward| F{"Mode?"}
+    F -->|Prune| P["Exact Mirror\n(delete extra files)"]
+    F -->|Safe| S["Additive Copy\n(preserve local files)"]
+    P & S -->|4. Group by Upstream| G["git commit + push"]
+```
+
+### Key Capabilities
+
+- **Blobless & Sparse Checkouts:** Clones and fetches with `--filter=blob:none` and `git sparse-checkout` so large upstream repositories only materialize the subpaths referenced by your forward rules.
 - **Per-Rule `Prune` vs `Safe` Mode:**
-  - `Prune` mirrors a source directory into a dedicated destination (e.g., `skills/storage/vendor_x`) and deletes removed upstream files.
-  - `Safe` copies and updates files additively without touching existing local files in shared directories (e.g., `.agents/`, `src/`, `helpers/`).
-- **Orphan & Index Cleanup:** Deleting or renaming a forward rule removes stale destinations from disk and stages `git rm --cached` automatically.
-- **Path Safety Guards:** Blocks relative/root-FS project creation, refuses to wipe `.git` or project roots during auto-prune, and disables sparse-checkout on working repositories so parent files are never hidden.
-- **Persistent Workers:** Projects marked `running` automatically resume their background sync loops after a server restart.
-- **Local-First Web UI + Webhooks:** Interactive directory browser, live path validation, 9 themes, Tailscale Funnel inspection/toggle, and HMAC-signed session auth.
-
----
-
-## Common Use Cases
-
-1. **AI Agent Skills & Rules Aggregation** — Sync `SKILL.md`, `.agents/`, `.cursorrules`, and prompt libraries from multiple community or internal repos into one unified agent workspace.
-2. **Boilerplate & Template Distribution** — Forward shared `backend/`, `frontend/`, or `helpers/` modules from template repos into active product repositories.
-3. **Shared Config & Docs Curation** — Keep linters, CI templates, or cross-repo documentation aligned without publishing private packages.
-
----
-
-## How Each Sync Cycle Runs
-
-1. **Pull Main Repo** — Syncs the target project repository first (`git pull`).
-2. **Pull Upstreams** — Clones or fetches/resets each enabled upstream repository (resolving the nearest `.git` root when pointing at a subpath).
-3. **Orphan Cleanup** — Compares `memory.json` against active rules and removes orphaned destinations.
-4. **Forward Paths** — Copies changed files (`mtime` check) from `from` to `to`, running `prune_extraneous` only when `prune=true`.
-5. **Commit & Push** — Groups changes into upstream-attributed commit messages and pushes if `auto_push` is enabled.
+  - **`Prune`** treats the destination as a strict mirror (ideal for vendor directories like `skills/storage/anthropics_skills`), removing files deleted upstream.
+  - **`Safe`** copies and updates matching files without deleting existing local files in shared directories (ideal for `.agents/`, `src/`, or `helpers/`).
+- **Path & Repository Safety Guards:**
+  - Enforces existing absolute directories on project creation (never creates orphan folders).
+  - Resolves the nearest `.git` root when an upstream points to a repository subfolder, and automatically disables `sparse-checkout` on working repositories so local files are never hidden.
+  - Aborts auto-prune if a destination targets `.git`, a project root, or system/core directories.
+- **Orphan & Git Index Cleanup:** Removing or renaming a forward rule deletes stale files from disk and unstages them via `git rm --cached`.
+- **Persistent Workers Across Restarts:** Projects with `status: "running"` automatically resume their background sync loops on server startup.
+- **Interactive Folder Browser & Live Validation:** Browse local directories directly from the UI with `.git` branch detection and live path validation.
+- **Webhook & Tailscale Funnel Support:** Trigger instant syncs via HTTP webhooks or inspect/toggle Tailscale Funnel exposure from the dashboard.
 
 ---
 
 ## Quick Start
 
+### 1. Clone and install
+
 ```bash
 git clone https://github.com/mdnaimul22/repograft.git
 cd repograft
 pip install -r requirements.txt
+```
+
+### 2. Configure environment
+
+```bash
 cp .env.example .env
 ```
 
-Edit `.env` with your credentials:
+Update `.env` with your local credentials:
 
 ```dotenv
+APP_ENV=development
+API_HOST=127.0.0.1
+API_PORT=8000
 GM_USERNAME=admin
-GM_PASSWORD=your_secure_password
-GM_SECRET_KEY=any_long_random_string
+GM_PASSWORD=change_this_password
 ```
 
-Start the server:
+### 3. Start the server
 
 ```bash
 python main.py
 ```
 
-Open `http://localhost:8000` in your browser.
+Open **`http://127.0.0.1:8000`** (or the configured `API_HOST:API_PORT`) in your browser.
 
 ---
 
-## Workflow in the UI
+## Configuration
 
-1. **Add Project (`+`)** — Browse and select an existing local directory (RepoGraft manages existing directories and never creates arbitrary folders).
-2. **Add Upstreams** — Set the repository URL, branch, and local path (relative such as `.data/.vendor`, or an existing repo/subpath).
-3. **Add Forwards** — Pick `From` and `To` paths with the folder browser, choose `Prune` (mirror) or `Safe` (additive), and save.
-4. **Run** — Start the background scheduler or trigger an instant sync via the UI or webhook endpoint.
+### Environment Variables (`.env`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `APP_ENV` | `development` | Runtime environment (`development` / `production`) |
+| `LOG_DIR` | `logs` | Directory for rotating layer logs (`core.log`, `service.log`, `router.log`, `main.log`) |
+| `DATA_DIR` | `data` | Directory storing `projects.json` and per-project configs |
+| `API_HOST` | `127.0.0.1` | Server bind host |
+| `API_PORT` | `8000` | Server bind port |
+| `GIT_AUTO_PUSH` | `true` | Default auto-push setting for new projects |
+| `GIT_BRANCH` | `main` | Default target branch |
+| `SYNC_INTERVAL_MINUTES` | `10` | Default background sync interval |
+| `SYNC_POLL_SECONDS` | `60` | Config hot-reload poll interval |
+| `GM_USERNAME` | `admin` | Dashboard login username |
+| `GM_PASSWORD` | — | Dashboard login password |
+
+### Example Project Rules
+
+Each registered project stores `upstream.json`, `forward.json`, `automation.json`, and `memory.json` under `DATA_DIR/<project-id>/`:
+
+**`upstream.json`**
+```json
+{
+  "upstreams": [
+    {
+      "project_name": "anthropics-skills",
+      "upstream_id": "6a944736",
+      "pull": true,
+      "sparse": true,
+      "blobless": true,
+      "branch": "main",
+      "path": ".data/.anthropics-skills",
+      "url": "https://github.com/anthropics/skills.git"
+    }
+  ]
+}
+```
+
+**`forward.json`**
+```json
+{
+  "forwards": [
+    {
+      "enabled": true,
+      "prune": true,
+      "project_name": "anthropics-skills",
+      "upstream_id": "6a944736",
+      "forward_id": "5990b0bd",
+      "from": ".data/.anthropics-skills/skills",
+      "to": "skills/storage/anthropics_skills"
+    }
+  ]
+}
+```
 
 ---
 
 ## Architecture
 
-Strict unidirectional dependency flow (`config` / `schema` / `helpers` → `core` / `providers` → `services` → `routers` → `main.py`):
+RepoGraft follows a strict unidirectional dependency model (`config` / `schema` / `helpers` → `core` / `providers` → `services` → `routers` → `main.py`):
 
 ```text
 repograft/
-├── main.py                      # FastAPI entrypoint + worker state restore
+├── main.py                      # FastAPI entrypoint, static mount, worker restore on startup
 ├── src/
-│   ├── config/                  # Settings, sandboxed file I/O, path & git root helpers
-│   ├── schema/                  # Pydantic v2 models
-│   ├── helpers/                 # Rate limiter, timestamps, exceptions
+│   ├── config/                  # Settings, sandboxed file I/O, path & .git root utilities
+│   ├── schema/                  # Pydantic v2 data contracts
+│   ├── helpers/                 # Rate limiter, scanner ban, timestamps, typed exceptions
 │   ├── core/
-│   │   ├── validators/          # Upstream, forward, prune & sparse-checkout rules
+│   │   ├── validators/          # Upstream, forward, prune & sparse-checkout path rules
 │   │   ├── project.py           # Thread-safe project registry & config linking
-│   │   ├── forwarder.py         # Incremental copy & protected auto-prune engine
-│   │   ├── orphan.py            # Orphan rule detection
-│   │   ├── upstream.py          # Sparse subpath planner
-│   │   ├── classifier.py        # Change grouping for commit messages
-│   │   └── watcher.py           # mtime-based hot-reload watcher
+│   │   ├── forwarder.py         # Incremental mtime copy & protected auto-prune engine
+│   │   ├── orphan.py            # Orphan rule detection against memory.json
+│   │   ├── upstream.py          # Sparse subpath extraction
+│   │   ├── classifier.py        # Upstream-grouped commit message classification
+│   │   └── watcher.py           # Hot-reload config watcher
 │   ├── providers/               # Git subprocess & Tailscale CLI wrappers
 │   ├── services/                # WorkerPool, SyncService, UpstreamService, ForwardService, FilesystemService
-│   └── routers/                 # Auth, Projects, Webhooks, System & FS APIs
-├── static/                      # AlpineJS single-page UI
-├── data/                        # Per-project JSON configs (gitignored)
-└── tests/                       # 213 pytest unit & integration tests
+│   └── routers/                 # Auth, Projects, Webhooks, System & FS endpoints
+├── static/                      # AlpineJS single-page dashboard (9 themes)
+├── data/                        # Per-project JSON state (gitignored)
+└── tests/                       # Unit & integration test suite
 ```
 
 ---
 
-## API Overview
+## API Reference
 
-Session-authenticated REST endpoints:
+All endpoints (except `/api/auth/login` and authenticated webhook triggers) require an active HMAC-signed session cookie.
 
-| Method | Endpoint | Purpose |
+| Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/auth/login` | Authenticate and set HMAC session cookie |
-| `POST` | `/api/auth/logout` | Clear session |
-| `GET` | `/api/auth/check` | Verify active session |
-| `GET` | `/api/projects` | List registered projects |
-| `POST` | `/api/projects` | Register an existing local project directory |
-| `GET` | `/api/projects/{id}` | Fetch project config (`upstreams`, `forwards`, `automation`) |
-| `PUT` | `/api/projects/{id}` | Update and validate project configuration |
-| `DELETE` | `/api/projects/{id}` | Delete project and stop its worker |
-| `POST` | `/api/projects/{id}/run` | Start background worker (`status="running"`) |
-| `POST` | `/api/projects/{id}/stop` | Stop background worker (`status="idle"`) |
-| `GET` | `/api/system/fs/browse` | Browse server directories for path selection |
-| `POST` | `/api/system/fs/validate` | Validate project path & detect `.git` branch |
+| `POST` | `/api/auth/login` | Authenticate and issue session cookie |
+| `POST` | `/api/auth/logout` | Clear session cookie |
+| `GET` | `/api/auth/check` | Check current authentication status |
+| `GET` | `/api/projects` | List all registered projects |
+| `POST` | `/api/projects` | Register an existing local directory as a project |
+| `GET` | `/api/projects/{id}` | Get full project configuration |
+| `PUT` | `/api/projects/{id}` | Validate and update upstreams, forwards, git, or schedule |
+| `DELETE` | `/api/projects/{id}` | Stop worker and delete project registration |
+| `POST` | `/api/projects/{id}/run` | Start background sync worker (`status="running"`) |
+| `POST` | `/api/projects/{id}/stop` | Stop background sync worker (`status="idle"`) |
+| `GET` | `/api/system/fs/browse` | Browse server directories for interactive path selection |
+| `POST` | `/api/system/fs/validate` | Validate path existence and inspect `.git` branch |
+
+---
+
+## Security
+
+- **Stateless HMAC-SHA256 Sessions:** Signed HTTP cookies survive server restarts.
+- **Rate Limiting & Scanner Ban:** 60 req/min per IP; automatic 1-hour ban after repeated probes to `.env`, `.git`, or admin paths (with localhost/private subnet allowlist).
+- **Sandboxed File Operations:** All runtime file I/O is confined to `PROJECT_ROOT` and registered project directories.
 
 ---
 
@@ -135,7 +221,9 @@ Session-authenticated REST endpoints:
 pytest tests/ -v
 ```
 
-Current suite: **213 passed**.
+```text
+213 passed
+```
 
 ---
 

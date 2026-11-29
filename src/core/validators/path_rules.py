@@ -44,15 +44,15 @@ class PathRulesValidator:
                 continue
 
             if path_exists_on_disk(abs_up):
-                if not is_git_repo_root(abs_up):
+                if u.pull and not is_git_repo_root(abs_up):
                     errors.append(
                         f"Upstream [{label}]: existing path has no .git repository ({abs_up}). "
-                        "Subfolder paths cannot be used as upstream repositories."
+                        "Disable Pull (pull=false) for local subfolders, or point to a .git root."
                     )
-            elif not (u.url or "").strip():
+            elif u.pull and not (u.url or "").strip():
                 errors.append(f"Upstream [{label}]: path does not exist ({abs_up}) and no clone URL is provided")
 
-            if abs_up in norm_roots and u.sparse:
+            if u.pull and abs_up in norm_roots and u.sparse:
                 errors.append(
                     f"Upstream [{label}]: sparse=true is forbidden on a registered project's working repository ({abs_up})"
                 )

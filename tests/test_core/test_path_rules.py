@@ -20,10 +20,21 @@ class TestUpstreamValidation:
         sub = proj / ".agents"
         sub.mkdir()
 
-        up = UpstreamEntry(project_name="bad", path=str(sub), url="https://example.com/a.git")
+        up = UpstreamEntry(project_name="bad", path=str(sub), url="https://example.com/a.git", pull=True)
         errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
         assert len(errors) == 1
         assert ".git" in errors[0]
+
+    def test_allows_subfolder_without_git_when_pull_disabled(self, tmp_path):
+        proj = tmp_path / "human-skills"
+        proj.mkdir()
+        subprocess.run(["git", "init", str(proj)], check=True, capture_output=True)
+        sub = proj / ".agents"
+        sub.mkdir()
+
+        up = UpstreamEntry(project_name="local", path=str(sub), pull=False)
+        errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
+        assert errors == []
 
     def test_rejects_sparse_true_on_registered_project_repo(self, tmp_path):
         proj = tmp_path / "human-skills"

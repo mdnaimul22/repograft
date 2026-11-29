@@ -163,8 +163,13 @@ document.addEventListener('alpine:init', () => {
                 const res = await fetch('/api/system/fs/validate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
                     body: JSON.stringify({ path: raw }),
                 });
+                if (res.status === 401) {
+                    this.authenticated = false;
+                    return;
+                }
                 if (res.ok) {
                     const data = await res.json();
                     this.pathValidation.result = data;
@@ -172,6 +177,9 @@ document.addEventListener('alpine:init', () => {
                         const parts = data.resolved_path.split('/').filter(Boolean);
                         if (parts.length) this.newProject.name = parts[parts.length - 1];
                     }
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    this.showToast(err.detail || `Validation failed (HTTP ${res.status})`);
                 }
             } catch (err) {
                 console.error('Validation error:', err);
@@ -188,12 +196,22 @@ document.addEventListener('alpine:init', () => {
         async browseDirectory(targetPath = '') {
             this.folderPicker.loading = true;
             try {
-                const res = await fetch(`/api/system/fs/browse?path=${encodeURIComponent(targetPath || '')}`);
+                const res = await fetch(`/api/system/fs/browse?path=${encodeURIComponent(targetPath || '')}`, {
+                    credentials: 'include',
+                });
+                if (res.status === 401) {
+                    this.authenticated = false;
+                    this.showFolderPicker = false;
+                    return;
+                }
                 if (res.ok) {
                     const data = await res.json();
                     this.folderPicker.current_path = data.current_path;
                     this.folderPicker.parent_path = data.parent_path;
                     this.folderPicker.directories = data.directories || [];
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    this.showToast(err.detail || `Failed to browse directory (HTTP ${res.status})`);
                 }
             } catch (err) {
                 console.error('Browse error:', err);
@@ -218,6 +236,16 @@ document.addEventListener('alpine:init', () => {
             if (!name || !path) {
                 this.showToast('Please enter project name and path');
                 return;
+            }
+            // Block if validation is in-flight
+            if (this.pathValidation.checking) {
+                this.showToast('Path validation in progress, please wait…');
+                return;
+            }
+            // Block if validation has never run (path typed but not validated yet)
+            if (path && !this.pathValidation.result) {
+                this.showToast('Validating path…');
+                await this.validateNewProjectPath();
             }
             if (this.pathValidation.result && !this.pathValidation.result.valid) {
                 this.showToast(this.pathValidation.result.error || 'Invalid project path');

@@ -19,6 +19,7 @@ from src.schema import (
     UpstreamEntry, ForwardRule, GitConfig, ScheduleConfig, AutomationConfig,
     generate_hash_id,
 )
+from .validators import PathRulesValidator
 
 logger = setup_logger(Settings.LOG_DIR / "core.log", name="gitmanager.core.project")
 
@@ -167,12 +168,20 @@ class ProjectRegistry:
             if not meta:
                 return None
 
+            registered_roots = [p.path for p in projects if p.path]
+
             if data.upstreams is not None:
                 up_id_name_map = {}
                 for u in data.upstreams:
+                    if u.path and len(u.path.strip()) > 1:
+                        u.path = u.path.strip().rstrip("/")
                     if not u.upstream_id:
                         u.upstream_id = generate_hash_id()
                     up_id_name_map[u.upstream_id] = u.project_name
+
+                up_errors = PathRulesValidator.validate_upstreams(data.upstreams, meta.path, registered_roots)
+                if up_errors:
+                    raise ValueError("; ".join(up_errors))
 
                 self.write_project_json(project_id, Settings.UPSTREAM_FILE, {
                     "upstreams": [u.model_dump() for u in data.upstreams]
@@ -229,6 +238,11 @@ class ProjectRegistry:
                         f.upstream_id = ""
                         f.project_name = ""
 
+                    if f.from_path and len(f.from_path.strip()) > 1:
+                        f.from_path = f.from_path.strip().rstrip("/")
+                    if f.to_path and len(f.to_path.strip()) > 1:
+                        f.to_path = f.to_path.strip().rstrip("/")
+
                     if f.from_path and f.to_path:
                         key = (f.upstream_id, f.from_path, f.to_path)
                         if key in seen_rules:
@@ -236,6 +250,15 @@ class ProjectRegistry:
                         seen_rules.add(key)
 
                     clean_forwards.append(f)
+
+                current_up_entries = (
+                    list(data.upstreams)
+                    if data.upstreams is not None
+                    else [UpstreamEntry(**u) for u in self.read_project_json(project_id, Settings.UPSTREAM_FILE).get("upstreams", [])]
+                )
+                fwd_errors = PathRulesValidator.validate_forwards(clean_forwards, meta.path, current_up_entries, registered_roots)
+                if fwd_errors:
+                    raise ValueError("; ".join(fwd_errors))
 
                 self.write_project_json(project_id, Settings.FORWARD_FILE, {
                     "forwards": [f.model_dump(by_alias=True) for f in clean_forwards]

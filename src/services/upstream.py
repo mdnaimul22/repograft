@@ -6,7 +6,7 @@ Coordinates UpstreamResolver (Core) and run_git (Provider) with:
 - Sparse checkout (git sparse-checkout) to checkout only directories referenced in forward rules.
 """
 
-from src.config import Settings, setup_logger, exists, ensure_dir, get_abs_path
+from src.config import Settings, setup_logger, exists, ensure_dir, get_abs_path, normalize_user_path
 from src.core import UpstreamResolver
 from src.providers import run_git
 from src.schema import UpstreamEntry, ForwardRule
@@ -108,6 +108,11 @@ class UpstreamService:
                 logger.error(f"     ✗  [{entry.name}] Not a git repository root (missing .git): {target_path}")
                 results[entry.name] = False
                 continue
+
+            # Sparse-checkout safety: never run sparse-checkout on the project's own working repository
+            if sparse_subpaths and self.repo_root and normalize_user_path(target_path) == normalize_user_path(self.repo_root):
+                logger.warning(f"     ⚠️  [{entry.name}] Skipping sparse-checkout on project's own working repo: {target_path}")
+                sparse_subpaths = []
 
             logger.info(f"  ↓  Pulling [{entry.name}] branch '{entry.branch}' …")
 

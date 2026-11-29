@@ -4,7 +4,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Union
 
-from .paths import PROJECT_ROOT, resolve_sandboxed
+from .paths import PROJECT_ROOT, resolve_sandboxed, _get_authorized_roots
 
 # Core protected directories that cannot be deleted or overwritten via files.py
 _PROTECTED_DIRS = {PROJECT_ROOT, PROJECT_ROOT / "src", PROJECT_ROOT / ".git"}
@@ -289,5 +289,81 @@ def browse_directory(target_path: str = "") -> dict:
         "parent_path": parent,
         "directories": directories,
     }
+
+
+def normalize_user_path(raw_path: str, repo_root: str = "") -> str:
+    """Resolve raw path (relative, ~, or absolute) to a clean absolute path without trailing slash."""
+    cleaned = (raw_path or "").strip()
+    if not cleaned:
+        return ""
+    if cleaned.startswith("~"):
+        return str(Path(cleaned).expanduser().resolve())
+    p = Path(cleaned)
+    if p.is_absolute():
+        return str(p.resolve())
+    if repo_root:
+        return str((Path(repo_root).expanduser().resolve() / p).resolve())
+    return str((PROJECT_ROOT / p).resolve())
+
+
+def is_git_repo_root(abs_path: str) -> bool:
+    """Return True if abs_path is an existing directory containing .git directly."""
+    if not abs_path:
+        return False
+    p = Path(abs_path)
+    return p.is_dir() and (p / ".git").exists()
+
+
+def path_exists_on_disk(abs_path: str) -> bool:
+    """Return True if abs_path exists on the local filesystem."""
+    if not abs_path:
+        return False
+    return Path(abs_path).exists()
+
+
+def is_inside_authorized_root(abs_path: str) -> bool:
+    """Return True if abs_path is equal to or inside any sandbox-authorized root."""
+    if not abs_path:
+        return False
+    try:
+        resolved = Path(abs_path).resolve()
+        for root in _get_authorized_roots():
+            if resolved == root or root in resolved.parents:
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def is_protected_destination(
+    abs_path: str,
+    project_roots: list[str] | None = None,
+    allow_git_dir: bool = False,
+) -> tuple[bool, str]:
+    """Return (True, reason) if abs_path must NEVER be wiped/auto-pruned as a mirror target."""
+    if not abs_path:
+        return True, "Destination path cannot be empty"
+    p = Path(abs_path).resolve()
+    if p == Path("/") or p.parent == Path("/"):
+        return True, f"Filesystem root path is protected: {p}"
+    if p == Path.home().resolve():
+        return True, f"User home directory is protected: {p}"
+    protected_gm = {
+        PROJECT_ROOT,
+        PROJECT_ROOT / "src",
+        PROJECT_ROOT / "data",
+        PROJECT_ROOT / "tests",
+        PROJECT_ROOT / "static",
+        PROJECT_ROOT / "logs",
+    }
+    if p in protected_gm or (PROJECT_ROOT / "src") in p.parents:
+        return True, f"GitManager core directory is protected: {p}"
+    if not allow_git_dir and (p / ".git").exists():
+        return True, f"Git repository root (.git) cannot be a mirror destination: {p}"
+    for root_str in (project_roots or []):
+        if root_str and p == Path(root_str).expanduser().resolve():
+            return True, f"Registered project root cannot be a mirror destination: {p}"
+    return False, ""
+
 
 

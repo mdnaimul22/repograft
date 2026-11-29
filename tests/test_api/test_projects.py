@@ -136,9 +136,14 @@ class TestUpdateProject:
         assert len(resp.json()["upstreams"]) == 1
         assert resp.json()["upstreams"][0]["project_name"] == "new-up"
 
-    def test_update_forwards_count(self, auth_client):
+    def test_update_forwards_count(self, auth_client, tmp_path):
+        src_paths = []
+        for i in range(5):
+            p = tmp_path / f"skill-{i}"
+            p.mkdir()
+            src_paths.append(str(p))
         forwards = [
-            {"from": f"/src/skill-{i}", "to": f"/dst/skill-{i}", "enabled": True}
+            {"from": src_paths[i], "to": f"skills/skill-{i}", "enabled": True}
             for i in range(5)
         ]
         resp = auth_client.put("/api/projects/test-project", json={
@@ -147,10 +152,14 @@ class TestUpdateProject:
         assert resp.status_code == 200
         assert len(resp.json()["forwards"]) == 5
 
-    def test_update_then_get_consistency(self, auth_client):
+    def test_update_then_get_consistency(self, auth_client, tmp_path):
+        a = tmp_path / "a"
+        b = tmp_path / "b"
+        a.mkdir()
+        b.mkdir()
         forwards = [
-            {"from": "/x/a", "to": "/y/a", "enabled": True},
-            {"from": "/x/b", "to": "/y/b", "enabled": False},
+            {"from": str(a), "to": "skills/a", "enabled": True},
+            {"from": str(b), "to": "skills/b", "enabled": False},
         ]
         put_resp = auth_client.put("/api/projects/test-project", json={
             "forwards": forwards,
@@ -161,26 +170,28 @@ class TestUpdateProject:
         assert get_resp.status_code == 200
         assert len(put_resp.json()["forwards"]) == len(get_resp.json()["forwards"])
 
-    def test_update_upstream_name_syncs_forwards_in_api_response(self, auth_client):
-        c_resp = auth_client.post("/api/projects", json={"name": "API Sync Proj", "path": "/tmp/api-sync-proj"})
+    def test_update_upstream_name_syncs_forwards_in_api_response(self, auth_client, tmp_path):
+        proj_dir = tmp_path / "api-sync-proj"
+        proj_dir.mkdir()
+        c_resp = auth_client.post("/api/projects", json={"name": "API Sync Proj", "path": str(proj_dir)})
         pid = c_resp.json()["id"]
         try:
             put_resp = auth_client.put(f"/api/projects/{pid}", json={
                 "upstreams": [
-                    {"project_name": "old-name", "path": "/tmp/.up", "url": "https://example.com/repo.git"}
+                    {"project_name": "old-name", "path": ".data/.up", "url": "https://example.com/repo.git"}
                 ]
             })
             up_id = put_resp.json()["upstreams"][0]["upstream_id"]
 
             auth_client.put(f"/api/projects/{pid}", json={
                 "forwards": [
-                    {"from": "/x/a", "to": "/y/a", "upstream_id": up_id, "project_name": "old-name", "enabled": True}
+                    {"from": ".data/.up/a", "to": "skills/a", "upstream_id": up_id, "project_name": "old-name", "enabled": True}
                 ]
             })
 
             renamed_resp = auth_client.put(f"/api/projects/{pid}", json={
                 "upstreams": [
-                    {"project_name": "renamed-upstream", "upstream_id": up_id, "path": "/tmp/.up", "url": "https://example.com/repo.git"}
+                    {"project_name": "renamed-upstream", "upstream_id": up_id, "path": ".data/.up", "url": "https://example.com/repo.git"}
                 ]
             })
             assert renamed_resp.status_code == 200
@@ -191,19 +202,23 @@ class TestUpdateProject:
         finally:
             auth_client.delete(f"/api/projects/{pid}")
 
-    def test_delete_upstream_via_api_unlinks_forwards(self, auth_client):
-        c_resp = auth_client.post("/api/projects", json={"name": "API Del Up Proj", "path": "/tmp/api-del-up-proj"})
+    def test_delete_upstream_via_api_unlinks_forwards(self, auth_client, tmp_path):
+        proj_dir = tmp_path / "api-del-up-proj"
+        proj_dir.mkdir()
+        src_dir = tmp_path / "del_src"
+        src_dir.mkdir()
+        c_resp = auth_client.post("/api/projects", json={"name": "API Del Up Proj", "path": str(proj_dir)})
         pid = c_resp.json()["id"]
         try:
             put_resp = auth_client.put(f"/api/projects/{pid}", json={
                 "upstreams": [
-                    {"project_name": "to-delete", "path": "/tmp/.del", "url": "https://example.com/del.git"}
+                    {"project_name": "to-delete", "path": ".data/.del", "url": "https://example.com/del.git"}
                 ],
                 "forwards": [
-                    {"from": "/del/src", "to": "/del/dst", "enabled": True}
+                    {"from": str(src_dir), "to": "skills/del_dst", "enabled": True}
                 ]
             })
-            up_id = put_resp.json()["upstreams"][0]["upstream_id"]
+            assert put_resp.status_code == 200
 
             del_resp = auth_client.put(f"/api/projects/{pid}", json={"upstreams": []})
             assert del_resp.status_code == 200
@@ -213,25 +228,31 @@ class TestUpdateProject:
         finally:
             auth_client.delete(f"/api/projects/{pid}")
 
-    def test_delete_forward_via_api(self, auth_client):
-        c_resp = auth_client.post("/api/projects", json={"name": "API Del Fwd Proj", "path": "/tmp/api-del-fwd-proj"})
+    def test_delete_forward_via_api(self, auth_client, tmp_path):
+        proj_dir = tmp_path / "api-del-fwd-proj"
+        proj_dir.mkdir()
+        f1 = tmp_path / "f1"
+        f2 = tmp_path / "f2"
+        f1.mkdir()
+        f2.mkdir()
+        c_resp = auth_client.post("/api/projects", json={"name": "API Del Fwd Proj", "path": str(proj_dir)})
         pid = c_resp.json()["id"]
         try:
             auth_client.put(f"/api/projects/{pid}", json={
                 "forwards": [
-                    {"from": "/f/1", "to": "/t/1", "enabled": True},
-                    {"from": "/f/2", "to": "/t/2", "enabled": True},
+                    {"from": str(f1), "to": "skills/t1", "enabled": True},
+                    {"from": str(f2), "to": "skills/t2", "enabled": True},
                 ]
             })
 
             resp = auth_client.put(f"/api/projects/{pid}", json={
                 "forwards": [
-                    {"from": "/f/1", "to": "/t/1", "enabled": True}
+                    {"from": str(f1), "to": "skills/t1", "enabled": True}
                 ]
             })
             assert resp.status_code == 200
             assert len(resp.json()["forwards"]) == 1
-            assert resp.json()["forwards"][0]["from"] == "/f/1"
+            assert resp.json()["forwards"][0]["from"] == str(f1)
         finally:
             auth_client.delete(f"/api/projects/{pid}")
 

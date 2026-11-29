@@ -284,6 +284,7 @@ class TestProjectCrudIntegrity:
 
         # Reassign to up2 (switch upstream)
         fwd.upstream_id = up2.upstream_id
+        fwd.from_path = ".data/two/new_subpath"
         
         _svc.update(proj_id, ProjectUpdate(forwards=[fwd]))
         data = read_json(f"{Settings.RAW_DATA_DIR}/{proj_id}/forward.json")["forwards"][0]

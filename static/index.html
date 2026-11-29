@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/css/theme.css">
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
-    <script src="/js/app.js?v=3"></script>
+    <script src="/js/app.js?v=4"></script>
     <style>
         [x-cloak] { display: none !important; }
 
@@ -530,6 +530,12 @@
                                                         @click="openFolderPickerFor('forward_to', f._idx)" title="Browse destination path">📁</button>
                                             </div>
                                             <div class="sep"></div>
+                                            <button class="btn-outline"
+                                                    :style="(activeProject.forwards[f._idx].prune !== false) ? 'padding:1px 5px;font-size:.64rem;border-radius:3px;border-color:var(--warning);color:var(--warning);flex-shrink:0;' : 'padding:1px 5px;font-size:.64rem;border-radius:3px;opacity:.55;flex-shrink:0;'"
+                                                    @click="activeProject.forwards[f._idx].prune = (activeProject.forwards[f._idx].prune === false)"
+                                                    :title="(activeProject.forwards[f._idx].prune !== false) ? 'Auto-Prune ON: deletes extra files in To' : 'Auto-Prune OFF: safe additive sync only'">
+                                                <span x-text="(activeProject.forwards[f._idx].prune !== false) ? 'Prune' : 'Safe'"></span>
+                                            </button>
                                             <div class="toggle-sm" :class="{ active: activeProject.forwards[f._idx].enabled }"
                                                  @click="activeProject.forwards[f._idx].enabled = !activeProject.forwards[f._idx].enabled"></div>
                                             <button class="btn-rm" @click="removeForward(f._idx)">✕</button>

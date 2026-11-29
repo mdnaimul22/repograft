@@ -556,6 +556,7 @@ document.addEventListener('alpine:init', () => {
                 from: defaultFrom,
                 to: '',
                 enabled: true,
+                prune: true,
             });
         },
         onForwardUpstreamChange(idx) {

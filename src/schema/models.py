@@ -62,6 +62,7 @@ class UpstreamEntry(BaseModel):
 class ForwardRule(BaseModel):
     """A single path-forwarding rule (from → to)."""
     enabled: bool = True
+    prune: bool = True
     project_name: str = ""
     upstream_id: str = ""
     forward_id: str = Field(default_factory=generate_hash_id)

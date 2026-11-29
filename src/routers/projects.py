@@ -73,7 +73,10 @@ def api_get_project(project_id: str):
 @router.put("/{project_id}", response_model=ProjectDetail)
 def api_update_project(project_id: str, data: ProjectUpdate):
     """Update project config (upstreams, forwards, git, schedule)."""
-    result = _svc.update(project_id, data)
+    try:
+        result = _svc.update(project_id, data)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if not result:
         raise HTTPException(status_code=404, detail="Project not found")
     pool = _get_pool()

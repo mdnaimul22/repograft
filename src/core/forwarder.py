@@ -11,7 +11,7 @@ import os
 import shutil
 from src.config import (
     Settings, setup_logger, get_abs_path, get_rel_path, get_mtime,
-    exists, is_file, is_dir, ensure_dir, delete,
+    exists, is_file, is_dir, ensure_dir, delete, is_protected_destination,
 )
 from src.helpers import time_now_iso
 from src.schema import ForwardRule, MemoryEntry, generate_hash_id
@@ -60,6 +60,14 @@ class ForwardEngine:
         """
         abs_src = get_abs_path(src_dir)
         abs_dst = get_abs_path(dst_dir)
+
+        protected, reason = is_protected_destination(
+            abs_dst,
+            [self.repo_root] if self.repo_root else [],
+            allow_git_dir=True,
+        )
+        if protected:
+            raise ValueError(f"Auto-prune aborted: {reason}")
 
         if not exists(abs_dst):
             return []

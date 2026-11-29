@@ -209,10 +209,11 @@ class ForwardService:
                         copy_function=self.forward_engine.incremental_copy,
                         ignore=self.forward_engine.ignore_copy_patterns,
                     )
-                    pruned = self.forward_engine.prune_extraneous(src, dst)
-                    if self.repo_root and pruned:
-                        for p in pruned:
-                            run_git(["rm", "-r", "-f", "--cached", "--quiet", p], self.repo_root, logger)
+                    if rule.prune:
+                        pruned = self.forward_engine.prune_extraneous(src, dst)
+                        if self.repo_root and pruned:
+                            for p in pruned:
+                                run_git(["rm", "-r", "-f", "--cached", "--quiet", p], self.repo_root, logger)
 
                     logger.info(f"     ✅  [Dir]  {src} → {dst}")
                     copied.append(name)

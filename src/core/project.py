@@ -315,23 +315,14 @@ class ProjectRegistry:
         logger.info(f"Deleted project: {project_id}")
         return True
 
-    def update_status(self, project_id: str, status: str, last_sync: str | None = None) -> None:
+    def update_status(self, project_id: str, status: str | None = None, last_sync: str | None = None) -> None:
         with self._lock:
             projects = self.load_registry()
             for p in projects:
                 if p.id == project_id:
-                    p.status = status  # type: ignore[assignment]
+                    if status is not None:
+                        p.status = status  # type: ignore[assignment]
                     if last_sync:
                         p.last_sync = last_sync
                     break
             self.save_registry(projects)
-
-    def set_desired_running(self, project_id: str, running: bool) -> bool:
-        with self._lock:
-            projects = self.load_registry()
-            for p in projects:
-                if p.id == project_id:
-                    p.desired_running = running
-                    self.save_registry(projects)
-                    return True
-            return False

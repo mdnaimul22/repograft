@@ -57,11 +57,8 @@ class ProjectService:
     def delete(self, project_id: str) -> bool:
         return self.registry.delete(project_id)
 
-    def update_status(self, project_id: str, status: str, last_sync: str | None = None) -> None:
+    def update_status(self, project_id: str, status: str | None = None, last_sync: str | None = None) -> None:
         self.registry.update_status(project_id, status=status, last_sync=last_sync)
-
-    def set_desired_running(self, project_id: str, running: bool) -> bool:
-        return self.registry.set_desired_running(project_id, running)
 
     def load_configs(
         self, project_id: str, project_path: str, resolve: bool = True

@@ -118,10 +118,10 @@ class SyncService:
         if push_ok or copied or removed:
             save_memory(current_memory, memory_rel)
 
-        # Update project status
+        # Update project status (preserve 'running' when worker is active)
         ProjectService().update_status(
             self.project_id,
-            status="idle" if push_ok else "error",
+            status=None if push_ok else "error",
             last_sync=time_now_iso(),
         )
 

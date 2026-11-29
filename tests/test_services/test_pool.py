@@ -101,11 +101,11 @@ class TestWorkerPool:
             assert pool1.start(m2) is True
             assert pool1.stop(m2.id) is True
 
-            # Simulate app shutdown (stop_all keeps desired_running=True for m1, False for m2)
+            # Simulate app shutdown (stop_all keeps status='running' for m1, 'idle' for m2)
             pool1.stop_all()
 
-            assert svc.get(m1.id).desired_running is True
-            assert svc.get(m2.id).desired_running is False
+            assert svc.get(m1.id).status == "running"
+            assert svc.get(m2.id).status == "idle"
 
             # Simulate fresh app startup with new WorkerPool
             restored = pool2.restore_running()

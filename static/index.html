@@ -663,10 +663,7 @@
                                         <span style="font-size: .65rem; background: rgba(0,255,136,.12); color: var(--success); border: 1px solid rgba(0,255,136,.3); padding: 1px 5px; border-radius: 3px;">git</span>
                                     </template>
                                 </div>
-                                <button class="btn-outline" @click.stop="selectFolder(d.path)" 
-                                        style="padding: 2px 8px; font-size: .72rem; border-color: var(--accent);">
-                                    Select
-                                </button>
+                                <span style="font-size: .8rem; color: var(--text-muted);">›</span>
                             </div>
                         </template>
                     </div>
@@ -675,7 +672,7 @@
 
             <!-- Footer: Select Current Folder -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px;">
-                <span style="font-size: .74rem; color: var(--text-muted);">Click row to enter, or click Select</span>
+                <span style="font-size: .74rem; color: var(--text-muted);">Click any folder to enter; press Select Current Folder to choose</span>
                 <div style="display: flex; gap: 6px;">
                     <button class="btn-outline" @click="showFolderPicker = false" style="padding: 5px 12px; font-size: .82rem;">Cancel</button>
                     <button class="btn-primary" @click="selectFolder(folderPicker.current_path)" style="padding: 5px 14px; font-size: .82rem;">

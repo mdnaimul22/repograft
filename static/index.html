@@ -213,6 +213,8 @@
         .modal .fg { margin-bottom: 10px; }
         .modal .fl { font-size: .68rem; font-weight: 500; color: var(--text-label); text-transform: uppercase; margin-bottom: 3px; }
         .modal-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 14px; }
+        .folder-row:hover { background: var(--bg-hover) !important; }
+
 
         .toast {
             position: fixed; bottom: 16px; right: 16px;
@@ -546,21 +548,140 @@
 
     <!-- ═══ Add Project Modal ═════════════════════════════════ -->
     <div class="modal-backdrop" x-show="showAddProject" x-transition.opacity @click.self="showAddProject = false">
-        <div class="modal" @click.stop>
-            <h2>New Project</h2>
-            <div class="fg">
-                <div class="fl">Project Name</div>
-                <input class="input-field" x-model="newProject.name" placeholder="my-dotfiles"
-                       @keydown.enter="addProject()" style="padding:7px 10px;">
+        <div class="modal" @click.stop style="width: 480px; max-width: 95vw;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h2 style="margin:0;">New Project</h2>
+                <button class="btn-outline" @click="showAddProject = false" style="padding:2px 8px; font-size:.8rem;">✕</button>
             </div>
+
             <div class="fg">
-                <div class="fl">Project Path</div>
-                <input class="input-field" x-model="newProject.path" placeholder="/home/user/my-project"
-                       @keydown.enter="addProject()" style="padding:7px 10px;">
+                <div class="fl">Project Path (Select or Enter Repository Destination)</div>
+                <div style="display:flex; gap:6px;">
+                    <input class="input-field" x-model="newProject.path" placeholder="/home/username/my-project"
+                           @input.debounce.400ms="validateNewProjectPath()"
+                           @keydown.enter="addProject()" style="padding:7px 10px; flex:1; font-family:monospace; font-size:.82rem;">
+                    <button class="btn-outline" @click="openFolderPicker()" title="Browse directories on this machine"
+                            style="padding:7px 12px; font-size:.82rem; white-space:nowrap; display:flex; align-items:center; gap:5px;">
+                        📁 Browse
+                    </button>
+                </div>
+
+                <!-- Live Validation Badge -->
+                <div style="margin-top: 6px; font-size: .75rem; min-height: 20px;">
+                    <template x-if="pathValidation.checking">
+                        <span style="color: var(--text-muted);">Scanning path destination...</span>
+                    </template>
+                    <template x-if="!pathValidation.checking && pathValidation.result">
+                        <div>
+                            <template x-if="pathValidation.result.valid && pathValidation.result.is_git">
+                                <div style="display:flex; align-items:center; gap:6px; color: var(--success); background: rgba(0,255,136,.06); border: 1px solid rgba(0,255,136,.2); padding: 4px 8px; border-radius: 4px;">
+                                    <span>✅</span>
+                                    <span><strong>Git Repo Found:</strong> branch <code x-text="pathValidation.result.git_branch || 'HEAD'"></code></span>
+                                </div>
+                            </template>
+                            <template x-if="pathValidation.result.valid && pathValidation.result.exists && !pathValidation.result.is_git">
+                                <div style="display:flex; align-items:center; gap:6px; color: var(--warning); background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.25); padding: 4px 8px; border-radius: 4px;">
+                                    <span>⚠️</span>
+                                    <span>Folder exists (No <code>.git</code> repository detected)</span>
+                                </div>
+                            </template>
+                            <template x-if="pathValidation.result.valid && !pathValidation.result.exists">
+                                <div style="display:flex; align-items:center; gap:6px; color: var(--accent-light); background: rgba(78,205,196,.08); border: 1px solid rgba(78,205,196,.25); padding: 4px 8px; border-radius: 4px;">
+                                    <span>ℹ️</span>
+                                    <span>New folder will be created at: <code x-text="pathValidation.result.resolved_path"></code></span>
+                                </div>
+                            </template>
+                            <template x-if="!pathValidation.result.valid">
+                                <div style="display:flex; align-items:center; gap:6px; color: var(--danger); background: rgba(255,85,85,.08); border: 1px solid rgba(255,85,85,.25); padding: 4px 8px; border-radius: 4px;">
+                                    <span>⛔</span>
+                                    <span x-text="pathValidation.result.error"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
             </div>
-            <div class="modal-actions">
-                <button class="btn-outline" @click="showAddProject = false" style="padding:5px 12px;font-size:.82rem;">Cancel</button>
-                <button class="btn-primary" @click="addProject()" style="padding:5px 12px;font-size:.82rem;">Create</button>
+
+            <div class="fg" style="margin-top: 10px;">
+                <div class="fl">Project Name (Display Identifier)</div>
+                <input class="input-field" x-model="newProject.name" placeholder="human-scaffold"
+                       @keydown.enter="addProject()" style="padding:7px 10px; width:100%;">
+            </div>
+
+            <div class="modal-actions" style="margin-top: 18px;">
+                <button class="btn-outline" @click="showAddProject = false" style="padding:6px 14px;font-size:.82rem;">Cancel</button>
+                <button class="btn-primary" @click="addProject()" 
+                        :disabled="pathValidation.checking || (pathValidation.result && !pathValidation.result.valid)"
+                        style="padding:6px 16px;font-size:.82rem;">Create Project</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Directory Explorer / Folder Picker Modal ═════════ -->
+    <div class="modal-backdrop" x-show="showFolderPicker" x-transition.opacity @click.self="showFolderPicker = false" style="z-index: 150;">
+        <div class="modal" @click.stop style="width: 520px; max-width: 95vw; max-height: 85vh; display: flex; flex-direction: column;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h2 style="margin:0; display:flex; align-items:center; gap:6px;">
+                    <span>📁</span> <span>Select Project Folder</span>
+                </h2>
+                <button class="btn-outline" @click="showFolderPicker = false" style="padding:2px 8px; font-size:.8rem;">✕</button>
+            </div>
+
+            <!-- Current Path Bar & Up button -->
+            <div style="display: flex; gap: 6px; align-items: center; background: var(--bg-card); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 10px;">
+                <button class="btn-outline" @click="browseDirectory(folderPicker.parent_path)" 
+                        :disabled="!folderPicker.parent_path"
+                        style="padding: 3px 8px; font-size: .78rem;" title="Go Up One Directory">
+                    ⬆ Up
+                </button>
+                <span style="font-family: monospace; font-size: .8rem; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;" 
+                      x-text="folderPicker.current_path"></span>
+            </div>
+
+            <!-- Directory List -->
+            <div style="flex: 1; overflow-y: auto; max-height: 340px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-root); padding: 4px;">
+                <template x-if="folderPicker.loading">
+                    <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: .84rem;">
+                        Loading directories...
+                    </div>
+                </template>
+                <template x-if="!folderPicker.loading && folderPicker.directories.length === 0">
+                    <div style="text-align: center; padding: 24px; color: var(--text-muted); font-size: .84rem;">
+                        No subdirectories found
+                    </div>
+                </template>
+                <template x-if="!folderPicker.loading">
+                    <div>
+                        <template x-for="d in folderPicker.directories" :key="d.path">
+                            <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: 4px; cursor: pointer; transition: background .12s;"
+                                 class="folder-row"
+                                 @click="browseDirectory(d.path)">
+                                <div style="display: flex; align-items: center; gap: 8px; overflow: hidden;">
+                                    <span style="font-size: 1rem;">📁</span>
+                                    <span style="font-size: .84rem; font-weight: 500; color: var(--text-1);" x-text="d.name"></span>
+                                    <template x-if="d.is_git">
+                                        <span style="font-size: .65rem; background: rgba(0,255,136,.12); color: var(--success); border: 1px solid rgba(0,255,136,.3); padding: 1px 5px; border-radius: 3px;">git</span>
+                                    </template>
+                                </div>
+                                <button class="btn-outline" @click.stop="selectFolder(d.path)" 
+                                        style="padding: 2px 8px; font-size: .72rem; border-color: var(--accent);">
+                                    Select
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Footer: Select Current Folder -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px;">
+                <span style="font-size: .74rem; color: var(--text-muted);">Click row to enter, or click Select</span>
+                <div style="display: flex; gap: 6px;">
+                    <button class="btn-outline" @click="showFolderPicker = false" style="padding: 5px 12px; font-size: .82rem;">Cancel</button>
+                    <button class="btn-primary" @click="selectFolder(folderPicker.current_path)" style="padding: 5px 14px; font-size: .82rem;">
+                        Select Current Folder
+                    </button>
+                </div>
             </div>
         </div>
     </div>

@@ -123,3 +123,185 @@ def get_rel_path(path: Union[str, Path], base: Union[str, Path, None] = None) ->
         return p_str[len(clean_base) + 1:].lstrip("/")
     return p_str
 
+
+def get_home_dir() -> str:
+    """Return user home directory as a string."""
+    return str(Path.home().resolve())
+
+
+def validate_project_path(raw_path: str, allow_create: bool = False) -> dict:
+    """
+    Validate and inspect a proposed project path.
+    Enforces absolute paths outside PROJECT_ROOT, checks existence and git status.
+    If allow_create is True and directory does not exist, creates it safely.
+    """
+    if not raw_path or not raw_path.strip():
+        return {
+            "valid": False,
+            "resolved_path": "",
+            "exists": False,
+            "is_dir": False,
+            "is_git": False,
+            "git_branch": "",
+            "error": "Path cannot be empty",
+        }
+
+    stripped = raw_path.strip()
+
+    # Reject relative paths that do not start with / or ~
+    if not stripped.startswith(("/", "~")):
+        return {
+            "valid": False,
+            "resolved_path": "",
+            "exists": False,
+            "is_dir": False,
+            "is_git": False,
+            "git_branch": "",
+            "error": "Relative paths are not allowed. Please select an absolute path or use ~/",
+        }
+
+    try:
+        p = Path(stripped).expanduser().resolve()
+    except Exception as e:
+        return {
+            "valid": False,
+            "resolved_path": "",
+            "exists": False,
+            "is_dir": False,
+            "is_git": False,
+            "git_branch": "",
+            "error": f"Invalid path syntax: {e}",
+        }
+
+    # Guard against GitManager self-contamination
+    if p == PROJECT_ROOT or PROJECT_ROOT in p.parents:
+        return {
+            "valid": False,
+            "resolved_path": str(p),
+            "exists": p.exists(),
+            "is_dir": p.is_dir(),
+            "is_git": False,
+            "git_branch": "",
+            "error": f"Path cannot be inside GitManager application root ({PROJECT_ROOT})",
+        }
+
+    # Guard against root filesystem escape like '/human-scaffold'
+    if p.parent == Path("/"):
+        return {
+            "valid": False,
+            "resolved_path": str(p),
+            "exists": p.exists(),
+            "is_dir": p.is_dir(),
+            "is_git": False,
+            "git_branch": "",
+            "error": f"Cannot create project directly at filesystem root ('{p}'). Did you mean '{Path.home() / p.name}'?",
+        }
+
+    if not p.exists():
+        if allow_create:
+            try:
+                p.mkdir(parents=True, exist_ok=True)
+            except Exception as e:
+                return {
+                    "valid": False,
+                    "resolved_path": str(p),
+                    "exists": False,
+                    "is_dir": False,
+                    "is_git": False,
+                    "git_branch": "",
+                    "error": f"Failed to create directory: {e}",
+                }
+        else:
+            return {
+                "valid": True,
+                "resolved_path": str(p),
+                "exists": False,
+                "is_dir": False,
+                "is_git": False,
+                "git_branch": "",
+                "error": None,
+            }
+
+    if not p.is_dir():
+        return {
+            "valid": False,
+            "resolved_path": str(p),
+            "exists": True,
+            "is_dir": False,
+            "is_git": False,
+            "git_branch": "",
+            "error": f"Path is a file, not a directory: {p}",
+        }
+
+    git_dir = p / ".git"
+    is_git = git_dir.exists()
+    branch = ""
+    if is_git:
+        head_file = git_dir / "HEAD"
+        if head_file.exists():
+            try:
+                head_content = head_file.read_text().strip()
+                if head_content.startswith("ref: refs/heads/"):
+                    branch = head_content.replace("ref: refs/heads/", "")
+                else:
+                    branch = head_content[:7]
+            except Exception:
+                pass
+
+    return {
+        "valid": True,
+        "resolved_path": str(p),
+        "exists": True,
+        "is_dir": True,
+        "is_git": is_git,
+        "git_branch": branch,
+        "error": None,
+    }
+
+
+
+def browse_directory(target_path: str = "") -> dict:
+    """
+    Safely list child directories of target_path for directory picker UI.
+    Defaults to user's home directory.
+    """
+    if not target_path or not target_path.strip():
+        p = Path.home().resolve()
+    else:
+        try:
+            p = Path(target_path.strip()).expanduser().resolve()
+        except Exception:
+            p = Path.home().resolve()
+
+    if not p.exists() or not p.is_dir():
+        p = Path.home().resolve()
+
+    parent = str(p.parent) if p.parent != p else None
+    directories = []
+
+    try:
+        entries = sorted(list(p.iterdir()), key=lambda e: (e.name.startswith("."), e.name.lower()))
+        for entry in entries:
+            try:
+                if entry.is_dir():
+                    # Omit GitManager itself from selectable directories
+                    if entry.resolve() == PROJECT_ROOT:
+                        continue
+                    is_git = (entry / ".git").exists()
+                    directories.append({
+                        "name": entry.name,
+                        "path": str(entry.resolve()),
+                        "is_git": is_git,
+                    })
+            except (PermissionError, OSError):
+                continue
+    except (PermissionError, OSError):
+        pass
+
+    return {
+        "current_path": str(p),
+        "parent_path": parent,
+        "directories": directories,
+    }
+
+

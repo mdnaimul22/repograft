@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from src.schema import TunnelStatus, FunnelToggleRequest, FunnelToggleResponse
-from src.services import TunnelService
+from src.schema import (
+    TunnelStatus, FunnelToggleRequest, FunnelToggleResponse,
+    DirectoryBrowseResponse, PathValidationResult, PathValidateRequest,
+)
+from src.services import TunnelService, FilesystemService
 from src.config import Settings, setup_logger
 from .auth import require_auth
 
@@ -31,4 +34,17 @@ async def api_toggle_funnel(req: FunnelToggleRequest):
             detail=f"Failed to toggle tunnel: {msg}",
         )
     return FunnelToggleResponse(status="ok", message=msg, tunnel=svc.get_status())
+
+
+@router.get("/fs/browse", response_model=DirectoryBrowseResponse)
+def api_browse_filesystem(path: str = Query(default="")):
+    """Browse server filesystem directories for interactive folder selection."""
+    return FilesystemService().browse(path)
+
+
+@router.post("/fs/validate", response_model=PathValidationResult)
+def api_validate_path(req: PathValidateRequest):
+    """Validate a proposed project repository path."""
+    return FilesystemService().validate(req.path)
+
 

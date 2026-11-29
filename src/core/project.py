@@ -11,7 +11,7 @@ import re
 import threading
 from src.config import (
     Settings, setup_logger,
-    read_json, write_json, exists, ensure_dir, delete,
+    read_json, write_json, exists, ensure_dir, delete, validate_project_path,
 )
 from src.helpers import time_now_iso
 from src.schema import (
@@ -119,6 +119,13 @@ class ProjectRegistry:
         return upstreams, forwards, automation
 
     def create(self, data: ProjectCreate) -> ProjectMeta:
+        # Validate and enforce clean absolute path outside GitManager
+        val = validate_project_path(data.path, allow_create=True)
+        if not val["valid"]:
+            raise ValueError(val["error"] or f"Invalid project path: '{data.path}'")
+
+        resolved_path = val["resolved_path"]
+
         with self._lock:
             project_id = self.slugify(data.name)
             now = time_now_iso()
@@ -134,7 +141,7 @@ class ProjectRegistry:
             meta = ProjectMeta(
                 id=project_id,
                 name=data.name,
-                path=data.path,
+                path=resolved_path,
                 created_at=now,
                 updated_at=now,
             )

@@ -52,7 +52,10 @@ def api_list_projects():
 @router.post("", response_model=ProjectMeta, status_code=201)
 def api_create_project(data: ProjectCreate):
     """Create a new project."""
-    return _svc.create(data)
+    try:
+        return _svc.create(data)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err))
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)

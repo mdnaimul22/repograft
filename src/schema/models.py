@@ -263,3 +263,36 @@ class FunnelToggleResponse(BaseModel):
     tunnel: TunnelStatus
 
 
+# ── Filesystem Exploration & Path Validation ───────────────────────────────────
+
+class PathValidationResult(BaseModel):
+    """Result of validating a proposed project repository path."""
+    valid: bool
+    resolved_path: str
+    exists: bool
+    is_dir: bool
+    is_git: bool
+    git_branch: str = ""
+    error: Optional[str] = None
+
+
+class PathValidateRequest(BaseModel):
+    """API request for validating a project path."""
+    path: str
+
+
+class DirectoryItem(BaseModel):
+    """Single directory in the directory explorer."""
+    name: str
+    path: str
+    is_git: bool = False
+
+
+class DirectoryBrowseResponse(BaseModel):
+    """Response containing child directories for interactive folder selection."""
+    current_path: str
+    parent_path: Optional[str] = None
+    directories: list[DirectoryItem] = Field(default_factory=list)
+
+
+

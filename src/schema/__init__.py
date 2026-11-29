@@ -21,6 +21,10 @@ from .models import (
     TunnelStatus,
     FunnelToggleRequest,
     FunnelToggleResponse,
+    PathValidationResult,
+    PathValidateRequest,
+    DirectoryItem,
+    DirectoryBrowseResponse,
     generate_hash_id,
 )
 
@@ -44,5 +48,9 @@ __all__ = [
     "TunnelStatus",
     "FunnelToggleRequest",
     "FunnelToggleResponse",
+    "PathValidationResult",
+    "PathValidateRequest",
+    "DirectoryItem",
+    "DirectoryBrowseResponse",
 ]
 

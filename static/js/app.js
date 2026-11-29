@@ -34,6 +34,17 @@ document.addEventListener('alpine:init', () => {
         showAddProject: false,
         showWebhookMenu: false,
         newProject: { name: '', path: '' },
+        pathValidation: {
+            checking: false,
+            result: null,
+        },
+        showFolderPicker: false,
+        folderPicker: {
+            loading: false,
+            current_path: '',
+            parent_path: null,
+            directories: [],
+        },
 
         // ── Theme State ───────────────────────────────────────────────
         themeIndex: 0,
@@ -141,15 +152,89 @@ document.addEventListener('alpine:init', () => {
             this.loading = false;
         },
 
+        async validateNewProjectPath() {
+            const raw = (this.newProject.path || '').trim();
+            if (!raw) {
+                this.pathValidation.result = null;
+                return;
+            }
+            this.pathValidation.checking = true;
+            try {
+                const res = await fetch('/api/system/fs/validate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: raw }),
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    this.pathValidation.result = data;
+                    if (data.valid && data.resolved_path && !this.newProject.name.trim()) {
+                        const parts = data.resolved_path.split('/').filter(Boolean);
+                        if (parts.length) this.newProject.name = parts[parts.length - 1];
+                    }
+                }
+            } catch (err) {
+                console.error('Validation error:', err);
+            } finally {
+                this.pathValidation.checking = false;
+            }
+        },
+
+        async openFolderPicker(initialPath = '') {
+            this.showFolderPicker = true;
+            await this.browseDirectory(initialPath || this.newProject.path || '');
+        },
+
+        async browseDirectory(targetPath = '') {
+            this.folderPicker.loading = true;
+            try {
+                const res = await fetch(`/api/system/fs/browse?path=${encodeURIComponent(targetPath || '')}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    this.folderPicker.current_path = data.current_path;
+                    this.folderPicker.parent_path = data.parent_path;
+                    this.folderPicker.directories = data.directories || [];
+                }
+            } catch (err) {
+                console.error('Browse error:', err);
+            } finally {
+                this.folderPicker.loading = false;
+            }
+        },
+
+        selectFolder(folderPath) {
+            this.newProject.path = folderPath;
+            if (!this.newProject.name.trim()) {
+                const parts = folderPath.split('/').filter(Boolean);
+                if (parts.length) this.newProject.name = parts[parts.length - 1];
+            }
+            this.showFolderPicker = false;
+            this.validateNewProjectPath();
+        },
+
         async addProject() {
-            if (!this.newProject.name.trim() || !this.newProject.path.trim()) return;
+            const name = (this.newProject.name || '').trim();
+            const path = (this.newProject.path || '').trim();
+            if (!name || !path) {
+                this.showToast('Please enter project name and path');
+                return;
+            }
+            if (this.pathValidation.result && !this.pathValidation.result.valid) {
+                this.showToast(this.pathValidation.result.error || 'Invalid project path');
+                return;
+            }
             try {
                 const created = await this.api('POST', '', this.newProject);
                 this.projects.push(created);
                 this.newProject = { name: '', path: '' };
+                this.pathValidation.result = null;
                 this.showAddProject = false;
                 await this.selectProject(created.id);
-            } catch (e) { alert('Failed: ' + e.message); }
+                this.showToast('Project created successfully');
+            } catch (e) {
+                this.showToast('Failed: ' + e.message);
+                alert('Failed: ' + e.message);
+            }
         },
 
         _gen8Id() {

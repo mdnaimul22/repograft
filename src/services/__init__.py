@@ -12,6 +12,7 @@ from .tunnel import TunnelService
 from .pool import WorkerPool
 from .auth import AuthService
 from .webhook import WebhookService
+from .filesystem import FilesystemService
 
 __all__ = [
     "SyncService",
@@ -25,5 +26,6 @@ __all__ = [
     "WorkerPool",
     "AuthService",
     "WebhookService",
+    "FilesystemService",
 ]
 

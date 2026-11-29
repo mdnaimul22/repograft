@@ -19,7 +19,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 
 def _get_authorized_roots() -> list[Path]:
-    """Return all directories authorized for file access."""
+    """Return all directories authorized for file access via resolve_sandboxed().
+
+    NOTE: This governs the core file I/O sandbox (read_text, write_text, etc.).
+    Project path validation (validate_project_path / browse_directory) uses its
+    own logic inside files.py and does NOT go through resolve_sandboxed, so home
+    directory access does NOT need to be declared here.
+    """
     roots = [PROJECT_ROOT]
 
     # Allow pytest temporary testing directories
@@ -40,6 +46,16 @@ def _get_authorized_roots() -> list[Path]:
         pass
 
     return roots
+
+
+def is_inside_project_root(target: str | Path) -> bool:
+    """Check if target path points to or inside PROJECT_ROOT."""
+    try:
+        p = Path(target).expanduser().resolve()
+        return p == PROJECT_ROOT or PROJECT_ROOT in p.parents
+    except Exception:
+        return False
+
 
 
 def resolve_sandboxed(path: str | Path) -> Path:

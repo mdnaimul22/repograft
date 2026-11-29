@@ -32,6 +32,8 @@ async def lifespan(app: FastAPI):
     logger.info(f"  Logs: {Settings.LOG_DIR}")
     logger.info("")
 
+    pool.restore_running()
+
     yield
 
     logger.info("🛑  Shutting down — stopping all workers …")

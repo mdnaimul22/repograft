@@ -101,11 +101,13 @@ class WorkerPool:
                 watcher=watcher,
             )
             thread.start()
+            ProjectService().set_desired_running(project.id, True)
             logger.info(f"▶  Worker started: {project.id}")
             return True
 
     def stop(self, project_id: str) -> bool:
-        """Signal a worker to stop. Returns False if not running."""
+        """Signal a worker to stop and persist stopped state. Returns False if not running."""
+        ProjectService().set_desired_running(project_id, False)
         with self._lock:
             state = self._workers.get(project_id)
             if not state:
@@ -114,6 +116,17 @@ class WorkerPool:
             state.wakeup_event.set()
             logger.info(f"⏹  Worker stopping: {project_id}")
             return True
+
+    def restore_running(self) -> list[str]:
+        """Restart workers for all projects that were running before shutdown."""
+        restored: list[str] = []
+        for proj in ProjectService().list_all():
+            if proj.desired_running:
+                if self.start(proj):
+                    restored.append(proj.id)
+        if restored:
+            logger.info(f"🔄 Restored {len(restored)} active worker(s): {', '.join(restored)}")
+        return restored
 
     def stop_all(self) -> None:
         """Signal all workers to stop."""

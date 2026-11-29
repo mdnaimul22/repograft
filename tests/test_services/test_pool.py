@@ -80,3 +80,41 @@ class TestWorkerPool:
     def test_trigger_now_nonexistent_project_returns_false(self):
         pool = WorkerPool()
         assert pool.trigger_now("completely-ghost-project") is False
+
+    def test_restore_running_across_restart(self, tmp_path):
+        from src.services.project import ProjectService
+        from src.schema.models import ProjectCreate
+
+        svc = ProjectService()
+        p_dir_1 = tmp_path / "restore_p1"
+        p_dir_2 = tmp_path / "restore_p2"
+        p_dir_1.mkdir()
+        p_dir_2.mkdir()
+
+        m1 = svc.create(ProjectCreate(name="Restore One", path=str(p_dir_1)))
+        m2 = svc.create(ProjectCreate(name="Restore Two", path=str(p_dir_2)))
+
+        pool1 = WorkerPool()
+        pool2 = WorkerPool()
+        try:
+            assert pool1.start(m1) is True
+            assert pool1.start(m2) is True
+            assert pool1.stop(m2.id) is True
+
+            # Simulate app shutdown (stop_all keeps desired_running=True for m1, False for m2)
+            pool1.stop_all()
+
+            assert svc.get(m1.id).desired_running is True
+            assert svc.get(m2.id).desired_running is False
+
+            # Simulate fresh app startup with new WorkerPool
+            restored = pool2.restore_running()
+            assert m1.id in restored
+            assert m2.id not in restored
+            assert pool2.is_running(m1.id) is True
+            assert pool2.is_running(m2.id) is False
+        finally:
+            pool1.stop_all()
+            pool2.stop_all()
+            svc.delete(m1.id)
+            svc.delete(m2.id)

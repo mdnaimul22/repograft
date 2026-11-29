@@ -181,6 +181,7 @@ class ProjectMeta(BaseModel):
     name: str
     path: str
     status: ProjectStatus = "idle"
+    desired_running: bool = False
     last_sync: Optional[str] = None
     created_at: str = ""
     updated_at: str = ""
@@ -192,6 +193,7 @@ class ProjectDetail(BaseModel):
     name: str
     path: str
     status: ProjectStatus = "idle"
+    desired_running: bool = False
     last_sync: Optional[str] = None
     created_at: str = ""
     updated_at: str = ""

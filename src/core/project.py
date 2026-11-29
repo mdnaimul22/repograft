@@ -325,3 +325,13 @@ class ProjectRegistry:
                         p.last_sync = last_sync
                     break
             self.save_registry(projects)
+
+    def set_desired_running(self, project_id: str, running: bool) -> bool:
+        with self._lock:
+            projects = self.load_registry()
+            for p in projects:
+                if p.id == project_id:
+                    p.desired_running = running
+                    self.save_registry(projects)
+                    return True
+            return False

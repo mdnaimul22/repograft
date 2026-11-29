@@ -6,7 +6,6 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Tests](https://img.shields.io/badge/tests-213%20passed-2ea44f?style=flat-square)](#testing)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
 [Why RepoGraft](#why-repograft) · [How It Works](#how-it-works) · [Quick Start](#quick-start) · [Configuration](#configuration) · [Architecture](#architecture) · [API](#api-reference)
@@ -212,18 +211,6 @@ All endpoints (except `/api/auth/login` and authenticated webhook triggers) requ
 - **Stateless HMAC-SHA256 Sessions:** Signed HTTP cookies survive server restarts.
 - **Rate Limiting & Scanner Ban:** 60 req/min per IP; automatic 1-hour ban after repeated probes to `.env`, `.git`, or admin paths (with localhost/private subnet allowlist).
 - **Sandboxed File Operations:** All runtime file I/O is confined to `PROJECT_ROOT` and registered project directories.
-
----
-
-## Testing
-
-```bash
-pytest tests/ -v
-```
-
-```text
-213 passed
-```
 
 ---
 

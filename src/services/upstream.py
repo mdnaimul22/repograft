@@ -103,7 +103,12 @@ class UpstreamService:
                 results[entry.name] = ok
                 continue
 
-            # Existing repository update
+            # Existing repository update — guard against subfolder paths mutating a parent repo
+            if not exists(f"{target_path}/.git"):
+                logger.error(f"     ✗  [{entry.name}] Not a git repository root (missing .git): {target_path}")
+                results[entry.name] = False
+                continue
+
             logger.info(f"  ↓  Pulling [{entry.name}] branch '{entry.branch}' …")
 
             if sparse_subpaths:

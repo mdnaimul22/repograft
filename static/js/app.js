@@ -44,6 +44,7 @@ document.addEventListener('alpine:init', () => {
             current_path: '',
             parent_path: null,
             directories: [],
+            target: { type: 'newProject', index: null },
         },
 
         // ── Theme State ───────────────────────────────────────────────
@@ -189,8 +190,39 @@ document.addEventListener('alpine:init', () => {
         },
 
         async openFolderPicker(initialPath = '') {
+            this.folderPicker.target = { type: 'newProject', index: null };
             this.showFolderPicker = true;
             await this.browseDirectory(initialPath || this.newProject.path || '');
+        },
+
+        async openFolderPickerFor(targetType, index) {
+            this.folderPicker.target = { type: targetType, index };
+            this.showFolderPicker = true;
+            const projRoot = this.activeProject?.path || '';
+            let startPath = projRoot;
+
+            if (targetType === 'upstream') {
+                const raw = (this.activeProject?.upstreams?.[index]?.path || '').trim();
+                startPath = raw.startsWith('/') ? raw : (raw && projRoot ? `${projRoot.replace(/\/$/, '')}/${raw}` : projRoot);
+            } else if (targetType === 'forward_from') {
+                const f = this.activeProject?.forwards?.[index];
+                const raw = (f?.from || '').trim();
+                if (raw.startsWith('/')) {
+                    startPath = raw;
+                } else if (raw && projRoot) {
+                    startPath = `${projRoot.replace(/\/$/, '')}/${raw}`;
+                } else if (f?.upstream_id) {
+                    const u = (this.activeProject?.upstreams || []).find(x => (x.upstream_id || x.id) === f.upstream_id);
+                    const upPath = (u?.path || '').trim();
+                    if (upPath.startsWith('/')) startPath = upPath;
+                    else if (upPath && projRoot) startPath = `${projRoot.replace(/\/$/, '')}/${upPath}`;
+                }
+            } else if (targetType === 'forward_to') {
+                const raw = (this.activeProject?.forwards?.[index]?.to || '').trim();
+                startPath = raw.startsWith('/') ? raw : (raw && projRoot ? `${projRoot.replace(/\/$/, '')}/${raw}` : projRoot);
+            }
+
+            await this.browseDirectory(startPath);
         },
 
         async browseDirectory(targetPath = '') {
@@ -221,13 +253,22 @@ document.addEventListener('alpine:init', () => {
         },
 
         selectFolder(folderPath) {
-            this.newProject.path = folderPath;
-            if (!this.newProject.name.trim()) {
-                const parts = folderPath.split('/').filter(Boolean);
-                if (parts.length) this.newProject.name = parts[parts.length - 1];
+            const target = this.folderPicker.target || { type: 'newProject', index: null };
+            if (target.type === 'upstream' && this.activeProject?.upstreams?.[target.index]) {
+                this.activeProject.upstreams[target.index].path = folderPath;
+            } else if (target.type === 'forward_from' && this.activeProject?.forwards?.[target.index]) {
+                this.activeProject.forwards[target.index].from = folderPath;
+            } else if (target.type === 'forward_to' && this.activeProject?.forwards?.[target.index]) {
+                this.activeProject.forwards[target.index].to = folderPath;
+            } else {
+                this.newProject.path = folderPath;
+                if (!this.newProject.name.trim()) {
+                    const parts = folderPath.split('/').filter(Boolean);
+                    if (parts.length) this.newProject.name = parts[parts.length - 1];
+                }
+                this.validateNewProjectPath();
             }
             this.showFolderPicker = false;
-            this.validateNewProjectPath();
         },
 
         async addProject() {

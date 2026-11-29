@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/css/theme.css">
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
-    <script src="/js/app.js?v=2"></script>
+    <script src="/js/app.js?v=3"></script>
     <style>
         [x-cloak] { display: none !important; }
 
@@ -466,7 +466,10 @@
                                             <input x-model="u.branch" placeholder="main"></div>
                                         <div class="sep"></div>
                                         <div class="fi"><span class="fl">Path</span>
-                                            <input x-model="u.path" placeholder="{REPO_ROOT}/.dir"></div>
+                                            <input x-model="u.path" placeholder="{REPO_ROOT}/.dir">
+                                            <button class="btn-outline" style="padding:1px 5px;font-size:.66rem;border-radius:3px;flex-shrink:0;"
+                                                    @click="openFolderPickerFor('upstream', i)" title="Browse path">📁</button>
+                                        </div>
                                         <div class="sep"></div>
                                         <button class="btn-outline" style="padding:1px 6px;font-size:.66rem;border-radius:3px;white-space:nowrap;"
                                                 @click="addForward(u.upstream_id || u.id)"
@@ -514,12 +517,18 @@
                                             <div class="fi" style="flex:1.2;"><span class="fl">From</span>
                                                 <input x-model="activeProject.forwards[f._idx].from"
                                                        style="font-family:'JetBrains Mono',monospace;font-size:.76rem;"
-                                                       placeholder="source"></div>
+                                                       placeholder="source">
+                                                <button class="btn-outline" style="padding:1px 5px;font-size:.66rem;border-radius:3px;flex-shrink:0;"
+                                                        @click="openFolderPickerFor('forward_from', f._idx)" title="Browse source path">📁</button>
+                                            </div>
                                             <span style="color:var(--accent);font-size:.76rem;flex-shrink:0;">→</span>
                                             <div class="fi" style="flex:1.2;"><span class="fl">To</span>
                                                 <input x-model="activeProject.forwards[f._idx].to"
                                                        style="font-family:'JetBrains Mono',monospace;font-size:.76rem;"
-                                                       placeholder="dest"></div>
+                                                       placeholder="dest">
+                                                <button class="btn-outline" style="padding:1px 5px;font-size:.66rem;border-radius:3px;flex-shrink:0;"
+                                                        @click="openFolderPickerFor('forward_to', f._idx)" title="Browse destination path">📁</button>
+                                            </div>
                                             <div class="sep"></div>
                                             <div class="toggle-sm" :class="{ active: activeProject.forwards[f._idx].enabled }"
                                                  @click="activeProject.forwards[f._idx].enabled = !activeProject.forwards[f._idx].enabled"></div>

@@ -15,7 +15,7 @@ from .files import (
     get_abs_path, get_rel_path, get_mtime,
     get_home_dir, validate_project_path, browse_directory,
     normalize_user_path, is_git_repo_root, find_git_root, path_exists_on_disk,
-    is_inside_authorized_root, is_protected_destination,
+    is_inside_authorized_root, is_protected_destination, is_safe_workspace_path,
 )
 from .dotenv import load_dotenv, set_value, get_value, remove_value
 from .settings import Settings
@@ -48,6 +48,7 @@ __all__ = [
     "is_inside_project_root",
     "is_inside_authorized_root",
     "is_protected_destination",
+    "is_safe_workspace_path",
     "load_dotenv",
     "set_value",
     "get_value",

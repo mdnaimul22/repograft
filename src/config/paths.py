@@ -33,15 +33,40 @@ def _get_authorized_roots() -> list[Path]:
         tmp_base = Path("/tmp").resolve()
         roots.append(tmp_base)
 
-    # Allow registered project repository paths from data/projects.json
+    # Allow registered project repository paths and configured forward/upstream paths
     try:
-        reg_file = PROJECT_ROOT / "data" / "projects.json"
+        data_dir = PROJECT_ROOT / "data"
+        reg_file = data_dir / "projects.json"
+        proj_path_map: dict[str, Path] = {}
         if reg_file.exists():
             import json
             for item in json.loads(reg_file.read_text()):
                 p = item.get("path")
+                pid = item.get("id")
                 if p:
-                    roots.append(Path(p).resolve())
+                    rp = Path(p).expanduser().resolve()
+                    roots.append(rp)
+                    if pid:
+                        proj_path_map[pid] = rp
+
+        for sub in data_dir.iterdir() if data_dir.is_dir() else []:
+            if not sub.is_dir():
+                continue
+            base = proj_path_map.get(sub.name, PROJECT_ROOT)
+            for fname, list_key, keys in (
+                ("forward.json", "forwards", ("to", "from")),
+                ("upstream.json", "upstreams", ("path",)),
+            ):
+                cfg = sub / fname
+                if cfg.exists():
+                    import json
+                    for entry in json.loads(cfg.read_text()).get(list_key, []):
+                        for k in keys:
+                            raw = (entry.get(k) or "").strip()
+                            if raw:
+                                ep = Path(raw).expanduser()
+                                resolved = ep.resolve() if ep.is_absolute() else (base / ep).resolve()
+                                roots.append(resolved)
     except Exception:
         pass
 

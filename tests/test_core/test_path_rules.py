@@ -107,6 +107,29 @@ class TestForwardValidation:
         assert len(errors) == 1
         assert "inside linked upstream" in errors[0]
 
+    def test_allows_unregistered_home_project_subfolder_destination(self, tmp_path):
+        from pathlib import Path
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        src = tmp_path / "src_dir"
+        src.mkdir()
+        ext_dst = str(Path.home() / "github" / "CogniSync" / ".agents")
+        rule = ForwardRule(from_path=str(src), to_path=ext_dst)
+        errors = PathRulesValidator.validate_forwards([rule], str(proj), [], [str(proj)])
+        assert errors == []
+
+    def test_rejects_sensitive_home_destination(self, tmp_path):
+        from pathlib import Path
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        src = tmp_path / "src_dir"
+        src.mkdir()
+        ssh_dst = str(Path.home() / ".ssh" / "authorized_keys")
+        rule = ForwardRule(from_path=str(src), to_path=ssh_dst)
+        errors = PathRulesValidator.validate_forwards([rule], str(proj), [], [str(proj)])
+        assert len(errors) == 1
+        assert "sensitive" in errors[0].lower()
+
 
 class TestPruneSafetyAndToggle:
     def test_prune_false_preserves_extra_destination_files(self, tmp_path):

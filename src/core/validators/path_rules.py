@@ -3,7 +3,7 @@ from src.config import (
     find_git_root,
     path_exists_on_disk,
     is_inside_project_root,
-    is_inside_authorized_root,
+    is_safe_workspace_path,
     is_protected_destination,
 )
 from src.schema import UpstreamEntry, ForwardRule
@@ -36,11 +36,9 @@ class PathRulesValidator:
                 errors.append(f"Upstream [{label}]: path cannot be inside GitManager root ({abs_up})")
                 continue
 
-            if not is_inside_authorized_root(abs_up):
-                errors.append(
-                    f"Upstream [{label}]: path is outside authorized project roots ({abs_up}). "
-                    "Use a relative path inside the project (e.g. .data/.repo) or a registered project path."
-                )
+            safe_ok, safe_err = is_safe_workspace_path(abs_up)
+            if not safe_ok:
+                errors.append(f"Upstream [{label}]: {safe_err}")
                 continue
 
             if path_exists_on_disk(abs_up):
@@ -88,10 +86,9 @@ class PathRulesValidator:
             elif not path_exists_on_disk(abs_from):
                 errors.append(f"Forward #{idx}: standalone 'from' path does not exist ({abs_from})")
 
-            if not is_inside_authorized_root(abs_to):
-                errors.append(
-                    f"Forward #{idx}: 'to' ({abs_to}) is outside authorized project roots"
-                )
+            safe_ok, safe_err = is_safe_workspace_path(abs_to)
+            if not safe_ok:
+                errors.append(f"Forward #{idx}: {safe_err}")
                 continue
 
             protected, reason = is_protected_destination(abs_to, registered_roots)

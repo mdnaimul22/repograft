@@ -348,6 +348,39 @@ def is_inside_authorized_root(abs_path: str) -> bool:
     return False
 
 
+_SENSITIVE_HOME_PARTS = {".ssh", ".gnupg", ".aws", ".kube", ".docker", ".bashrc", ".profile", ".zshrc"}
+
+
+def is_safe_workspace_path(abs_path: str) -> tuple[bool, str]:
+    """Return (True, '') if abs_path is under user home, PROJECT_ROOT, or /tmp (tests) and not sensitive."""
+    if not abs_path:
+        return False, "Path cannot be empty"
+    try:
+        p = Path(abs_path).expanduser().resolve()
+    except Exception as exc:
+        return False, f"Invalid path: {exc}"
+
+    home = Path.home().resolve()
+    try:
+        rel_home = p.relative_to(home)
+        if rel_home.parts and rel_home.parts[0] in _SENSITIVE_HOME_PARTS:
+            return False, f"Sensitive home directory/file is forbidden: {p}"
+        return True, ""
+    except ValueError:
+        pass
+
+    if p == PROJECT_ROOT or PROJECT_ROOT in p.parents:
+        return True, ""
+
+    import sys
+    if "pytest" in sys.modules:
+        tmp_root = Path("/tmp").resolve()
+        if p == tmp_root or tmp_root in p.parents:
+            return True, ""
+
+    return False, f"Path '{p}' must be inside your home directory ({home}) or a registered project root"
+
+
 def is_protected_destination(
     abs_path: str,
     project_roots: list[str] | None = None,

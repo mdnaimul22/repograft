@@ -1,146 +1,58 @@
-<div align="center">
+# RepoGraft
 
-# GitManager
+**Submodule-free multi-repo path sync & AI agent skills orchestrator.**
 
-### Compose AI Agents from Distributed Repos — Automatically
+Pull specific folders or files from multiple upstream Git repositories into your local projects on a schedule or via webhook — with blobless sparse checkouts, per-rule `Prune` / `Safe` mirroring, orphan cleanup, and automatic commit/push.
 
-[![Python](https://img.shields.io/badge/Python-3.10+-3776ab?style=flat-square&logo=python&logoColor=white)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Tests](https://img.shields.io/badge/Tests-67_passed-brightgreen?style=flat-square&logo=pytest&logoColor=white)](#-testing)
-[![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
-
-**Cherry-pick files and folders from multiple GitHub repos. Auto-sync upstream changes. Compose unified projects — zero manual effort.**
-
-[The Problem](#-the-problem) · [How It Works](#-how-it-works) · [Use Cases](#-use-cases) · [Quick Start](#-quick-start) · [API](#-api-reference)
+![RepoGraft Dashboard](docs/img/gitmgr.png)
 
 ---
 
-![GitManager Dashboard](docs/img/gitmgr.png)
+## Why RepoGraft
 
-</div>
+Git submodules break workflows when all you want is a few directories from five different repositories. Copy-pasting works once and goes stale by next week.
 
----
+RepoGraft treats **paths** as first-class sync rules:
 
-## 🎯 The Problem
-
-You're building an AI agent. The best skills, tools, and reference docs are scattered across **6 different GitHub repos** from different authors. You need specific folders from each — not the whole repo.
-
-**Without GitManager:**
-```
-1. git clone repo-A            ← manual
-2. cp repo-A/skills/pytorch    ← manual
-3. git clone repo-B            ← manual
-4. cp repo-B/skills/security   ← manual
-5. Repeat for 6 repos...       ← tedious
-6. repo-A updates pytorch skill ← you never know
-7. Your agent uses stale code   ← broken
-```
-
-**With GitManager:**
-```
-Configure once → Auto-pull 6 repos → Cherry-pick 35 paths → Auto-commit & push → Repeat on schedule
-```
-
-Upstream fixes a bug? **Your project inherits it automatically.** You remove a skill? **GitManager deletes it from your repo and git history.** All from a dashboard. No terminal needed.
+- **Blobless + Sparse Upstream Sync:** Clones and updates upstreams using `--filter=blob:none` and `git sparse-checkout` so large repositories only check out the subpaths your forward rules actually reference.
+- **Per-Rule `Prune` vs `Safe` Mode:**
+  - `Prune` mirrors a source directory into a dedicated destination (e.g., `skills/storage/vendor_x`) and deletes removed upstream files.
+  - `Safe` copies and updates files additively without touching existing local files in shared directories (e.g., `.agents/`, `src/`, `helpers/`).
+- **Orphan & Index Cleanup:** Deleting or renaming a forward rule removes stale destinations from disk and stages `git rm --cached` automatically.
+- **Path Safety Guards:** Blocks relative/root-FS project creation, refuses to wipe `.git` or project roots during auto-prune, and disables sparse-checkout on working repositories so parent files are never hidden.
+- **Persistent Workers:** Projects marked `running` automatically resume their background sync loops after a server restart.
+- **Local-First Web UI + Webhooks:** Interactive directory browser, live path validation, 9 themes, Tailscale Funnel inspection/toggle, and HMAC-signed session auth.
 
 ---
 
-## ⚙️ How It Works
+## Common Use Cases
 
-```mermaid
-flowchart LR
-    subgraph Upstreams["Upstream Repos (GitHub)"]
-        A["claude-skills"]
-        B["chart-viz-skills"]
-        C["engineering-skills"]
-    end
-
-    subgraph GM["GitManager"]
-        Pull["① git pull"]
-        Forward["② Cherry-pick paths"]
-        Cleanup["③ Orphan cleanup"]
-        Push["④ git commit + push"]
-    end
-
-    subgraph Target["Your Project"]
-        Skills["skills/"]
-        Config["configs/"]
-    end
-
-    A & B & C --> Pull --> Forward --> Cleanup --> Push --> Skills & Config
-```
-
-| Step | What Happens |
-|---|---|
-| **① Pull** | Clones or pulls latest from each upstream repo |
-| **② Forward** | Copies only the folders/files you selected — not the whole repo |
-| **③ Cleanup** | Removes orphaned paths when you delete a forwarding rule (including `git rm`) |
-| **④ Push** | Auto-commits with smart messages and pushes to your repo |
-
-All steps run on a configurable schedule (e.g., every 10 minutes) in background worker threads.
+1. **AI Agent Skills & Rules Aggregation** — Sync `SKILL.md`, `.agents/`, `.cursorrules`, and prompt libraries from multiple community or internal repos into one unified agent workspace.
+2. **Boilerplate & Template Distribution** — Forward shared `backend/`, `frontend/`, or `helpers/` modules from template repos into active product repositories.
+3. **Shared Config & Docs Curation** — Keep linters, CI templates, or cross-repo documentation aligned without publishing private packages.
 
 ---
 
-## 💡 Use Cases
+## How Each Sync Cycle Runs
 
-### 🤖 AI Agent Composition *(primary use case)*
-
-Aggregate skills from multiple AI skill repositories into a single unified agent:
-
-```
-alirezarezvani/claude-skills  →  skills/python-patterns
-                                  skills/pytorch-patterns
-                                  skills/security
-
-anthropics/skills             →  skills/pdf
-                                  skills/docx
-
-your-own/custom-skills        →  skills/my-custom-tool
-```
-
-**Result:** One repo powers your AI agent with the best skills from across the ecosystem — always up to date.
-
-### 📦 Other Use Cases
-
-| Use Case | How |
-|---|---|
-| **Shared Config Sync** | Pull ESLint, Prettier, Dockerfile configs from a central standards repo into all your projects |
-| **Documentation Aggregation** | Collect `/docs/` from multiple microservice repos into a single documentation site |
-| **Design System Distribution** | Sync UI components from a design system repo to multiple product repos |
-| **Open Source Curation** | Cherry-pick utilities from open source projects without forking entire repos |
-| **Multi-Vendor Integration** | Pull deliverables from vendor repos into your main project — auto-sync on updates |
+1. **Pull Main Repo** — Syncs the target project repository first (`git pull`).
+2. **Pull Upstreams** — Clones or fetches/resets each enabled upstream repository (resolving the nearest `.git` root when pointing at a subpath).
+3. **Orphan Cleanup** — Compares `memory.json` against active rules and removes orphaned destinations.
+4. **Forward Paths** — Copies changed files (`mtime` check) from `from` to `to`, running `prune_extraneous` only when `prune=true`.
+5. **Commit & Push** — Groups changes into upstream-attributed commit messages and pushes if `auto_push` is enabled.
 
 ---
 
-## ✨ Features
-
-| Feature | Description |
-|---|---|
-| 🗂️ **Multi-Project** | Manage unlimited projects, each with its own upstreams, forwards, and schedule |
-| 🔄 **Live Upstream Sync** | Auto-pull or clone upstream repos — always track the latest changes |
-| 📁 **Selective Path Forwarding** | Cherry-pick specific folders/files — not the whole repo |
-| 🧹 **Orphan Cleanup** | Remove a forward rule → files are deleted from disk AND git index |
-| ⏰ **Background Scheduler** | Per-project sync interval with hot-reload — config changes apply instantly |
-| 📊 **Smart Commits** | Auto-generated commit messages grouped by upstream source |
-
-
----
-
-## ⚡ Quick Start
-
-### 1. Clone and install
+## Quick Start
 
 ```bash
-git clone https://github.com/mdnaimul22/GitManager.git
-cd GitManager
+git clone https://github.com/mdnaimul22/repograft.git
+cd repograft
 pip install -r requirements.txt
-```
-
-### 2. Configure credentials
-
-```bash
 cp .env.example .env
 ```
+
+Edit `.env` with your credentials:
 
 ```dotenv
 GM_USERNAME=admin
@@ -148,143 +60,85 @@ GM_PASSWORD=your_secure_password
 GM_SECRET_KEY=any_long_random_string
 ```
 
-### 3. Run
+Start the server:
 
 ```bash
 python main.py
 ```
 
-Open **http://localhost:8000** — that's it. 🎉
+Open `http://localhost:8000` in your browser.
 
 ---
 
-## 🔍 Step-by-Step Guide
+## Workflow in the UI
 
-### 1. Create a Project
-
-Click **+** in the sidebar. Give it a name and the absolute path to your local Git repository.
-
-### 2. Add Upstreams
-
-For each source repository, define:
-- **Name** — a label (e.g., `claude-skills`)
-- **URL** — the GitHub clone URL
-- **Branch** — which branch to track (default: `main`)
-- **Path** — where to clone it locally
-
-GitManager auto-clones on first run if the path doesn't exist.
-
-### 3. Define Path Forwards
-
-Select exactly which paths to copy from each upstream:
-
-```
-FROM: ~/.claude-skills/skills/python-patterns
-  TO: ~/my-project/skills/python-patterns
-```
-
-Toggle individual forwards on/off without deleting them.
-
-### 4. Run
-
-Set the sync interval and click **Run**. The background worker handles everything automatically.
+1. **Add Project (`+`)** — Browse and select an existing local directory (RepoGraft manages existing directories and never creates arbitrary folders).
+2. **Add Upstreams** — Set the repository URL, branch, and local path (relative such as `.data/.vendor`, or an existing repo/subpath).
+3. **Add Forwards** — Pick `From` and `To` paths with the folder browser, choose `Prune` (mirror) or `Safe` (additive), and save.
+4. **Run** — Start the background scheduler or trigger an instant sync via the UI or webhook endpoint.
 
 ---
 
-## 📁 Architecture
+## Architecture
 
-```
-GitManager/
-├── main.py                  # FastAPI server + graceful shutdown
+Strict unidirectional dependency flow (`config` / `schema` / `helpers` → `core` / `providers` → `services` → `routers` → `main.py`):
+
+```text
+repograft/
+├── main.py                      # FastAPI entrypoint + worker state restore
 ├── src/
-│   ├── config/              # Settings, paths, file utilities
-│   ├── schema/              # Pydantic models (single source of truth)
+│   ├── config/                  # Settings, sandboxed file I/O, path & git root helpers
+│   ├── schema/                  # Pydantic v2 models
+│   ├── helpers/                 # Rate limiter, timestamps, exceptions
 │   ├── core/
-│   │   ├── watcher.py       # Hot-reload config watcher (mtime-based)
-│   │   ├── pool.py          # Background worker pool (per-project threads)
-│   │   ├── rate_limiter.py  # Rate limiting + scanner auto-ban
-│   │   └── resolver.py      # {REPO_ROOT} placeholder resolver
-│   ├── providers/
-│   │   └── git.py           # Low-level git command wrapper
-│   ├── services/
-│   │   ├── project.py       # Project CRUD (thread-safe)
-│   │   ├── upstream.py      # Pull / clone upstream repos
-│   │   ├── forward.py       # Selective copy + orphan cleanup + git rm
-│   │   ├── commit.py        # Smart commit message generation
-│   │   └── sync.py          # Full sync orchestrator
-│   └── routers/
-│       ├── auth.py          # HMAC-signed session auth
-│       └── projects.py      # REST API + worker control
-├── static/                  # Single-page dashboard (AlpineJS + 9 themes)
-├── data/                    # Per-project JSON config (gitignored)
-└── tests/                   # 67 pytest tests
+│   │   ├── validators/          # Upstream, forward, prune & sparse-checkout rules
+│   │   ├── project.py           # Thread-safe project registry & config linking
+│   │   ├── forwarder.py         # Incremental copy & protected auto-prune engine
+│   │   ├── orphan.py            # Orphan rule detection
+│   │   ├── upstream.py          # Sparse subpath planner
+│   │   ├── classifier.py        # Change grouping for commit messages
+│   │   └── watcher.py           # mtime-based hot-reload watcher
+│   ├── providers/               # Git subprocess & Tailscale CLI wrappers
+│   ├── services/                # WorkerPool, SyncService, UpstreamService, ForwardService, FilesystemService
+│   └── routers/                 # Auth, Projects, Webhooks, System & FS APIs
+├── static/                      # AlpineJS single-page UI
+├── data/                        # Per-project JSON configs (gitignored)
+└── tests/                       # 213 pytest unit & integration tests
 ```
 
 ---
 
-## 🌐 API Reference
+## API Overview
 
-All endpoints require session cookie authentication.
+Session-authenticated REST endpoints:
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Purpose |
 |---|---|---|
-| `POST` | `/api/auth/login` | Login with username & password |
+| `POST` | `/api/auth/login` | Authenticate and set HMAC session cookie |
 | `POST` | `/api/auth/logout` | Clear session |
-| `GET` | `/api/auth/check` | Validate current session |
-| `GET` | `/api/projects` | List all projects |
-| `POST` | `/api/projects` | Create a new project |
-| `GET` | `/api/projects/{id}` | Get project with full config |
-| `PUT` | `/api/projects/{id}` | Update project config |
-| `DELETE` | `/api/projects/{id}` | Delete a project |
-| `POST` | `/api/projects/{id}/run` | Start background sync worker |
-| `POST` | `/api/projects/{id}/stop` | Stop background sync worker |
+| `GET` | `/api/auth/check` | Verify active session |
+| `GET` | `/api/projects` | List registered projects |
+| `POST` | `/api/projects` | Register an existing local project directory |
+| `GET` | `/api/projects/{id}` | Fetch project config (`upstreams`, `forwards`, `automation`) |
+| `PUT` | `/api/projects/{id}` | Update and validate project configuration |
+| `DELETE` | `/api/projects/{id}` | Delete project and stop its worker |
+| `POST` | `/api/projects/{id}/run` | Start background worker (`status="running"`) |
+| `POST` | `/api/projects/{id}/stop` | Stop background worker (`status="idle"`) |
+| `GET` | `/api/system/fs/browse` | Browse server directories for path selection |
+| `POST` | `/api/system/fs/validate` | Validate project path & detect `.git` branch |
 
 ---
 
-## 🧪 Testing
+## Testing
 
 ```bash
 pytest tests/ -v
 ```
 
-```
-67 passed in 2.3s
-```
-
-Tests cover: authentication, project CRUD, worker control, rate limiting, orphan cleanup, incremental copy, hot-reload ordering, and config persistence.
+Current suite: **213 passed**.
 
 ---
 
-## 🔒 Security
+## License
 
-- **Authentication:** HMAC-SHA256 signed cookies — stateless, survives restarts
-- **Rate Limiting:** 60 req/min per IP — configurable
-- **Scanner Detection:** Auto-bans IPs probing for `.env`, `.git`, credentials (2 strikes → 1hr ban)
-- **Localhost Whitelist:** `127.0.0.1`, `::1`, private subnets — prevents self-lockout
-- **No Cloud:** Runs entirely on your machine — your data never leaves
-
----
-
-## 🤝 Contributing
-
-1. **Fork** the repository
-2. **Branch:** `git checkout -b feature/your-feature`
-3. **Commit:** Follow conventional commits (`feat:`, `fix:`, `chore:`)
-4. **Test:** `pytest tests/` must pass
-5. **PR:** Open a Pull Request
-
----
-
-## 📄 License
-
-MIT License — free to use, modify, and distribute.
-
----
-
-<div align="center">
-
-**Built to solve a real problem — keeping AI agents alive with the latest skills from across the ecosystem.**
-
-*If this solves your problem too, give it a ⭐ on [GitHub](https://github.com/mdnaimul22/GitManager)!*
-
-</div>
+MIT — see [LICENSE](LICENSE).

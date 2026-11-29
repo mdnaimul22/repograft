@@ -206,14 +206,6 @@ All endpoints (except `/api/auth/login` and authenticated webhook triggers) requ
 
 ---
 
-## Security
-
-- **Stateless HMAC-SHA256 Sessions:** Signed HTTP cookies survive server restarts.
-- **Rate Limiting & Scanner Ban:** 60 req/min per IP; automatic 1-hour ban after repeated probes to `.env`, `.git`, or admin paths (with localhost/private subnet allowlist).
-- **Sandboxed File Operations:** All runtime file I/O is confined to `PROJECT_ROOT` and registered project directories.
-
----
-
 ## License
 
 MIT — see [LICENSE](LICENSE).

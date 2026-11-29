@@ -6,7 +6,7 @@ Coordinates UpstreamResolver (Core) and run_git (Provider) with:
 - Sparse checkout (git sparse-checkout) to checkout only directories referenced in forward rules.
 """
 
-from src.config import Settings, setup_logger, exists, ensure_dir, get_abs_path, normalize_user_path
+from src.config import Settings, setup_logger, exists, ensure_dir, get_abs_path, normalize_user_path, find_git_root
 from src.core import UpstreamResolver
 from src.providers import run_git
 from src.schema import UpstreamEntry, ForwardRule
@@ -103,28 +103,32 @@ class UpstreamService:
                 results[entry.name] = ok
                 continue
 
-            # Existing repository update — guard against subfolder paths mutating a parent repo
-            if not exists(f"{target_path}/.git"):
-                logger.error(f"     ✗  [{entry.name}] Not a git repository root (missing .git): {target_path}")
+            # Existing repository update — resolve nearest .git root so subfolders work safely
+            git_root = find_git_root(target_path)
+            if not git_root:
+                logger.error(f"     ✗  [{entry.name}] Not inside any git repository (missing .git): {target_path}")
                 results[entry.name] = False
                 continue
 
-            # Sparse-checkout safety: never run sparse-checkout on the project's own working repository
-            if sparse_subpaths and self.repo_root and normalize_user_path(target_path) == normalize_user_path(self.repo_root):
-                logger.warning(f"     ⚠️  [{entry.name}] Skipping sparse-checkout on project's own working repo: {target_path}")
+            # Sparse-checkout safety: never run sparse-checkout on a parent/working repository
+            if sparse_subpaths and (
+                normalize_user_path(git_root) != normalize_user_path(target_path)
+                or (self.repo_root and normalize_user_path(git_root) == normalize_user_path(self.repo_root))
+            ):
+                logger.warning(f"     ⚠️  [{entry.name}] Skipping sparse-checkout on working/parent repo: {git_root}")
                 sparse_subpaths = []
 
             logger.info(f"  ↓  Pulling [{entry.name}] branch '{entry.branch}' …")
 
             if sparse_subpaths:
-                run_git(["sparse-checkout", "set", "--skip-checks"] + sparse_subpaths, target_path, logger)
+                run_git(["sparse-checkout", "set", "--skip-checks"] + sparse_subpaths, git_root, logger)
 
             fetch_cmd = ["fetch", "origin", entry.branch]
             if entry.blobless:
                 fetch_cmd += ["--filter=blob:none"]
-            run_git(fetch_cmd, target_path, logger)
+            run_git(fetch_cmd, git_root, logger)
 
-            ok, out = run_git(["reset", "--hard", f"origin/{entry.branch}"], target_path, logger)
+            ok, out = run_git(["reset", "--hard", f"origin/{entry.branch}"], git_root, logger)
             if ok:
                 logger.info(f"     ✅  Synced to origin/{entry.branch}")
                 updated.append(entry.name)

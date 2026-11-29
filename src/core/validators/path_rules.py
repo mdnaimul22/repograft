@@ -1,6 +1,6 @@
 from src.config import (
     normalize_user_path,
-    is_git_repo_root,
+    find_git_root,
     path_exists_on_disk,
     is_inside_project_root,
     is_inside_authorized_root,
@@ -44,18 +44,12 @@ class PathRulesValidator:
                 continue
 
             if path_exists_on_disk(abs_up):
-                if u.pull and not is_git_repo_root(abs_up):
+                if u.pull and not find_git_root(abs_up):
                     errors.append(
-                        f"Upstream [{label}]: existing path has no .git repository ({abs_up}). "
-                        "Disable Pull (pull=false) for local subfolders, or point to a .git root."
+                        f"Upstream [{label}]: existing path is not inside any .git repository ({abs_up})."
                     )
             elif u.pull and not (u.url or "").strip():
                 errors.append(f"Upstream [{label}]: path does not exist ({abs_up}) and no clone URL is provided")
-
-            if u.pull and abs_up in norm_roots and u.sparse:
-                errors.append(
-                    f"Upstream [{label}]: sparse=true is forbidden on a registered project's working repository ({abs_up})"
-                )
 
         return errors
 

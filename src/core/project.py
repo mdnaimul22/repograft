@@ -12,6 +12,7 @@ import threading
 from src.config import (
     Settings, setup_logger,
     read_json, write_json, exists, ensure_dir, delete, validate_project_path,
+    normalize_user_path, find_git_root,
 )
 from src.helpers import time_now_iso
 from src.schema import (
@@ -171,12 +172,18 @@ class ProjectRegistry:
             registered_roots = [p.path for p in projects if p.path]
 
             if data.upstreams is not None:
+                norm_roots = {normalize_user_path(r) for r in registered_roots}
                 up_id_name_map = {}
                 for u in data.upstreams:
                     if u.path and len(u.path.strip()) > 1:
                         u.path = u.path.strip().rstrip("/")
                     if not u.upstream_id:
                         u.upstream_id = generate_hash_id()
+                    abs_up = normalize_user_path(u.path, meta.path) if u.path else ""
+                    git_root = find_git_root(abs_up) if abs_up else ""
+                    if u.sparse and git_root and git_root in norm_roots:
+                        u.sparse = False
+                        logger.info(f"Auto-disabled sparse-checkout for working repo upstream: {u.project_name}")
                     up_id_name_map[u.upstream_id] = u.project_name
 
                 up_errors = PathRulesValidator.validate_upstreams(data.upstreams, meta.path, registered_roots)

@@ -14,7 +14,7 @@ from .files import (
     exists, is_file, is_dir, ensure_dir, delete, list_files,
     get_abs_path, get_rel_path, get_mtime,
     get_home_dir, validate_project_path, browse_directory,
-    normalize_user_path, is_git_repo_root, path_exists_on_disk,
+    normalize_user_path, is_git_repo_root, find_git_root, path_exists_on_disk,
     is_inside_authorized_root, is_protected_destination,
 )
 from .dotenv import load_dotenv, set_value, get_value, remove_value
@@ -43,6 +43,7 @@ __all__ = [
     "browse_directory",
     "normalize_user_path",
     "is_git_repo_root",
+    "find_git_root",
     "path_exists_on_disk",
     "is_inside_project_root",
     "is_inside_authorized_root",

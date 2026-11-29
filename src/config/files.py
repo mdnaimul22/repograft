@@ -314,6 +314,19 @@ def is_git_repo_root(abs_path: str) -> bool:
     return p.is_dir() and (p / ".git").exists()
 
 
+def find_git_root(abs_path: str) -> str:
+    """Walk up from abs_path to find the nearest ancestor directory containing .git."""
+    if not abs_path:
+        return ""
+    p = Path(abs_path).resolve()
+    for candidate in [p] + list(p.parents):
+        if candidate == Path("/"):
+            break
+        if (candidate / ".git").exists():
+            return str(candidate)
+    return ""
+
+
 def path_exists_on_disk(abs_path: str) -> bool:
     """Return True if abs_path exists on the local filesystem."""
     if not abs_path:

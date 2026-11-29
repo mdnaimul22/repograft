@@ -13,14 +13,24 @@ from src.schema import UpstreamEntry, ForwardRule
 
 
 class TestUpstreamValidation:
-    def test_rejects_subfolder_without_git(self, tmp_path):
+    def test_allows_subfolder_inside_git_repo_with_pull_enabled(self, tmp_path):
         proj = tmp_path / "human-skills"
         proj.mkdir()
         subprocess.run(["git", "init", str(proj)], check=True, capture_output=True)
         sub = proj / ".agents"
         sub.mkdir()
 
-        up = UpstreamEntry(project_name="bad", path=str(sub), url="https://example.com/a.git", pull=True)
+        up = UpstreamEntry(project_name="sub", path=str(sub), url="https://example.com/a.git", pull=True)
+        errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
+        assert errors == []
+
+    def test_rejects_existing_dir_without_any_git_root_when_pull_enabled(self, tmp_path):
+        proj = tmp_path / "plain_proj"
+        proj.mkdir()
+        sub = proj / "subfolder"
+        sub.mkdir()
+
+        up = UpstreamEntry(project_name="nogit", path=str(sub), url="https://example.com/a.git", pull=True)
         errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
         assert len(errors) == 1
         assert ".git" in errors[0]
@@ -28,39 +38,10 @@ class TestUpstreamValidation:
     def test_allows_subfolder_without_git_when_pull_disabled(self, tmp_path):
         proj = tmp_path / "human-skills"
         proj.mkdir()
-        subprocess.run(["git", "init", str(proj)], check=True, capture_output=True)
         sub = proj / ".agents"
         sub.mkdir()
 
         up = UpstreamEntry(project_name="local", path=str(sub), pull=False)
-        errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
-        assert errors == []
-
-    def test_rejects_sparse_true_on_registered_project_repo(self, tmp_path):
-        proj = tmp_path / "human-skills"
-        proj.mkdir()
-        subprocess.run(["git", "init", str(proj)], check=True, capture_output=True)
-
-        up = UpstreamEntry(
-            project_name="self",
-            path=str(proj),
-            url="https://example.com/a.git",
-            sparse=True,
-        )
-        errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
-        assert any("sparse=true" in e for e in errors)
-
-    def test_allows_sparse_false_on_registered_project_repo(self, tmp_path):
-        proj = tmp_path / "human-skills"
-        proj.mkdir()
-        subprocess.run(["git", "init", str(proj)], check=True, capture_output=True)
-
-        up = UpstreamEntry(
-            project_name="self",
-            path=str(proj),
-            url="https://example.com/a.git",
-            sparse=False,
-        )
         errors = PathRulesValidator.validate_upstreams([up], str(proj), [str(proj)])
         assert errors == []
 
